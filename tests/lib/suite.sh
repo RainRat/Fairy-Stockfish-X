@@ -287,6 +287,7 @@ run_variants_smoke() {
 
 run_search_evaluation() {
     legacy bench-regressions.sh 2m --stdin "${ENGINE}"
+    legacy bench-current-variant.sh 1m "${ENGINE}"
     legacy reprosearch.sh 5m "${ENGINE}"
     legacy kxk-fairy-endgames.sh 3m "${ENGINE}"
     legacy non8x8-endgames.sh 3m "${ENGINE}"

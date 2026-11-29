@@ -115,6 +115,34 @@ void movement() {
     check(!pos.clone_targets_from(WHITE, SQ_A3),
           "clone_targets_from returned targets for an empty square");
 
+    set_position(pos, states, "composable-king-pass",
+                 variants.get("composable-king-pass")->startFen.c_str());
+    Move kingPass = make<SPECIAL>(SQ_A1, SQ_A1);
+    check(MoveList<QUIETS>(pos).contains(kingPass)
+          && MoveList<NON_EVASIONS>(pos).contains(kingPass)
+          && MoveList<LEGAL>(pos).contains(kingPass),
+          "king pass was omitted from the quiet move partitions");
+    check(!MoveList<CAPTURES>(pos).contains(kingPass)
+          && !MoveList<QUIET_CHECKS>(pos).contains(kingPass),
+          "king pass was emitted as a capture or quiet check");
+
+    set_position(pos, states, "composable-king-pass-freeze",
+                 variants.get("composable-king-pass-freeze")->startFen.c_str());
+    check(pos.freeze_squares() & square_bb(SQ_A1),
+          "king-pass freeze fixture did not freeze the king");
+    check(MoveList<QUIETS>(pos).contains(kingPass)
+          && MoveList<LEGAL>(pos).contains(kingPass),
+          "a frozen king lost its legal pass");
+
+    set_position(pos, states, "composable-selfdestruct-check",
+                 variants.get("composable-selfdestruct-check")->startFen.c_str());
+    Move selfDestruct = make<SPECIAL>(SQ_B1, SQ_B1, PAWN);
+    check(MoveList<QUIETS>(pos).contains(selfDestruct)
+          && !MoveList<CAPTURES>(pos).contains(selfDestruct),
+          "self-destruct move was not confined to the quiet partition");
+    check(MoveList<QUIET_CHECKS>(pos).contains(selfDestruct) == pos.gives_check(selfDestruct),
+          "self-destruct QUIET_CHECKS generation disagreed with gives_check");
+
     set_position(pos, states, "automove-forced-illegal",
                  variants.get("automove-forced-illegal")->startFen.c_str());
     Move forced = pos.forced_auto_move();
@@ -2443,6 +2471,23 @@ wallingRegion = c3
 trapRegion = c3
 trapProtection = friendly-orthogonal
 startFen = 8/8/8/8/8/2*5/8/8 w - - 0 1
+
+[composable-king-pass:chess]
+pass = true
+checking = false
+castling = false
+startFen = 8/8/8/8/8/8/8/K6k w - - 0 1
+
+[composable-king-pass-freeze:composable-king-pass]
+customPiece1 = f:W
+freezePieceTypes = f
+startFen = 7k/8/8/8/8/8/1f6/K7 w - - 0 1
+
+[composable-selfdestruct-check:chess]
+selfDestructTypes = p
+blastOnSelfDestruct = true
+castling = false
+startFen = 8/8/8/8/8/8/8/KP5k w - - 0 1
 
 [composable-freeze-check:chess]
 customPiece1 = f:Q

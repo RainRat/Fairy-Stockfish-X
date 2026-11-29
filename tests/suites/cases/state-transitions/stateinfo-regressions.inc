@@ -53,6 +53,10 @@ blastPromotion = true
 blastOnCapture = true
 castling = false
 
+[null-multimove:chess]
+progressiveMultimove = true
+castling = false
+
 [stack-transform:chess]
 laserGame = true
 customPiece1 = a:K
@@ -273,6 +277,40 @@ static void test_null_move_clears_undo_payload() {
     assert(pos.state()->key == beforeKey);
     assert(pos.state()->pawnKey == beforePawnKey);
     assert(pos.state()->materialKey == beforeMaterialKey);
+}
+
+static void test_null_move_advances_multimove_ply() {
+    const Variant* v = variants.get("null-multimove");
+    assert(v != nullptr);
+    UCI::init_variant(v);
+    StateInfo st{};
+    Position pos;
+    pos.set(v, "4k3/8/8/8/8/8/8/R3K3 b - - 0 1", false, &st, nullptr);
+    assert(pos.game_ply() == 1);
+    assert(!pos.pass(WHITE));
+
+    const Key beforeKey = pos.state()->key;
+    StateInfo next{};
+    pos.do_null_move(next);
+    assert(pos.game_ply() == 2);
+    assert(pos.pass(WHITE)); // the child is White's mandatory pass ply
+
+    pos.undo_null_move();
+    assert(pos.game_ply() == 1);
+    assert(!pos.pass(BLACK));
+    assert(pos.state()->key == beforeKey);
+
+    // Ordinary chess must not advance the turn schedule on a null move.
+    UCI::init_variant(variants.get("chess"));
+    StateInfo chessSt{};
+    Position chess;
+    chess.set(variants.get("chess"), "startpos", false, &chessSt, nullptr);
+    const int chessPly = chess.game_ply();
+    StateInfo chessNext{};
+    chess.do_null_move(chessNext);
+    assert(chess.game_ply() == chessPly);
+    chess.undo_null_move();
+    assert(chess.game_ply() == chessPly);
 }
 
 static void test_null_move_preserves_extinction_history() {
@@ -1197,6 +1235,7 @@ int main() {
     test_blast_center_pawn_promotion_updates_pawn_key();
     test_blast_see_values_enemy_royal_removal_as_win();
     test_null_move_clears_undo_payload();
+    test_null_move_advances_multimove_ply();
     test_null_move_preserves_extinction_history();
     test_spell_chess_null_move_decays();
     test_stack_piece_transforms_and_undo();

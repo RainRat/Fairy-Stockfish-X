@@ -11410,6 +11410,10 @@ void Position::do_null_move(StateInfo& newSt) {
   st->pliesFromNull = 0;
 
   sideToMove = ~sideToMove;
+  // In multimove variants the turn schedule is a function of the absolute ply.
+  // A null move consumes one scheduled ply, so keep both in step.
+  if (var->multimoveOffset || var->progressiveMultimove)
+      ++gamePly;
   st->evasionCheckersBB = compute_evasion_checkers_bb(sideToMove);
   set_check_info(st);
   st->checkersBB = compute_checkers_bb(sideToMove, st->evasionCheckersBB);
@@ -11429,6 +11433,8 @@ void Position::undo_null_move() {
 
   st = st->previous;
   sideToMove = ~sideToMove;
+  if (var->multimoveOffset || var->progressiveMultimove)
+      --gamePly;
 }
 
 

@@ -1361,8 +1361,9 @@ namespace {
             }
             else
             {
-                // Opponent must pass while the other side completes a forced jump chain.
-                if (Type != QUIET_CHECKS && pos.pass(Us))
+                // Opponent must pass while the other side completes a forced jump
+                // chain. A pass is quiet-only so MovePicker never searches it twice.
+                if ((Type == QUIETS || Type == EVASIONS || Type == NON_EVASIONS) && pos.pass(Us))
                     moveList = emit_pass_move(pos, moveList, Us);
                 return moveList;
             }
@@ -1743,7 +1744,9 @@ namespace {
         }
 
         // A pass is encoded as a SPECIAL move whose source and destination are equal.
-        if (!restrictToForcedJumper && Type != QUIET_CHECKS && pos.pass(Us) && !pos.count<KING>(Us))
+        if (!restrictToForcedJumper
+            && (Type == QUIETS || Type == EVASIONS || Type == NON_EVASIONS)
+            && pos.pass(Us) && !pos.count<KING>(Us))
             moveList = emit_pass_move(pos, moveList, Us);
 
         if (!restrictToForcedJumper && Type != CAPTURES && pos.self_destruct_types())
@@ -1755,12 +1758,16 @@ namespace {
                 Piece mover = pos.piece_on(sq);
                 assert(mover != NO_PIECE);
                 if (pos.self_destruct_types() & piece_set(type_of(mover)))
-                    *moveList++ = make<SPECIAL>(sq, sq, type_of(mover));
+                {
+                    Move m = make<SPECIAL>(sq, sq, type_of(mover));
+                    if (Type != QUIET_CHECKS || pos.gives_check(m))
+                        *moveList++ = m;
+                }
             }
         }
 
         //if "wall or move", generate walling action with null move
-        if (!restrictToForcedJumper && pos.walling(Us) && pos.wall_or_move())
+        if (!restrictToForcedJumper && Type != CAPTURES && pos.walling(Us) && pos.wall_or_move())
         {
             Bitboard usPieces = pos.pieces(Us);
             Bitboard wallAnchors = pos.wall_squares();
@@ -1808,10 +1815,6 @@ namespace {
             moveList = make_move_and_gating<NORMAL, Type>(pos, moveList, Us, royalSq, to);
         }
 
-        // Passing move by royal piece
-        if (!restrictToForcedJumper && pos.pass(Us))
-            moveList = emit_pass_move(pos, moveList, Us, royalSq);
-
         if (royalPt == KING && !restrictToForcedJumper
             && (Type == QUIETS || Type == NON_EVASIONS || (Type == EVASIONS && pos.castling_ignore_check()))
             && pos.can_castle(Us == WHITE ? WHITE_CASTLING : BLACK_CASTLING))
@@ -1819,6 +1822,14 @@ namespace {
                 if (!pos.castling_impeded(cr) && pos.can_castle(cr))
                     moveList = make_move_and_gating<CASTLING, Type>(pos, moveList, Us, royalSq, pos.castling_rook_square(cr));
     }
+
+    // A KING royal's pass does not move the royal, so the freeze gate around
+    // the royal block must not suppress it. Non-KING royals already received
+    // their pass from the general path above.
+    if (!restrictToForcedJumper && royalPt == KING && royalSq != SQ_NONE
+        && (Type == QUIETS || Type == EVASIONS || Type == NON_EVASIONS)
+        && pos.pass(Us))
+        moveList = emit_pass_move(pos, moveList, Us, royalSq);
 
     return moveList;
   }

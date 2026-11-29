@@ -1064,8 +1064,9 @@ namespace {
                ? ss->staticEval > (ss-4)->staticEval || (ss-4)->staticEval == VALUE_NONE
                : ss->staticEval > (ss-2)->staticEval;
 
-    // Skip early pruning in case of mandatory capture
-    if (pos.must_capture() && pos.has_capture())
+    // Skip early pruning in case of mandatory capture or pass: the scheduled
+    // move must be played, not replaced by a static score or a null search.
+    if ((pos.must_capture() && pos.has_capture()) || pos.pass(us))
         goto moves_loop;
 
     // Step 7. Futility pruning: child node (~50 Elo)
@@ -1796,6 +1797,25 @@ moves_loop: // When in check, search starts from here
                                             [forcedCapture]
                                             [history_slot(pos.moved_piece(forced))]
                                             [to_sq(forced)];
+            pos.do_move(forced, st);
+            value = -qsearch<nodeType>(pos, ss+1, -beta, -alpha, depth - 1);
+            pos.undo_move(forced);
+            return value;
+        }
+    }
+
+    // A mandatory pass has no quiet-move representation in qsearch's
+    // move partitions. Search it directly instead of standing pat.
+    if (!ss->inCheck && pos.pass(pos.side_to_move()))
+    {
+        MoveList<LEGAL> legal(pos);
+        if (legal.size() == 1 && is_pass(legal.begin()->move))
+        {
+            Move forced = legal.begin()->move;
+            ss->currentMove = forced;
+            ss->currentMovePiece = pos.moved_piece(forced);
+            ss->continuationHistory = &thisThread->continuationHistory[false][false]
+                                          [history_slot(pos.moved_piece(forced))][to_sq(forced)];
             pos.do_move(forced, st);
             value = -qsearch<nodeType>(pos, ss+1, -beta, -alpha, depth - 1);
             pos.undo_move(forced);

@@ -178,7 +178,13 @@ vector<string> setup_bench(const Position& current, istream& is) {
   }
 
   else if (fenFile == "current")
+  {
+      // The current FEN is encoded in the current variant. Benching it under a
+      // different variant would reinterpret its piece placement, so keep the
+      // current variant for this bench.
+      varname = current.variant()->name;
       fens.push_back(current.fen());
+  }
 
   else
   {
