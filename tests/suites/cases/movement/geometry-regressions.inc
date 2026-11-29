@@ -282,6 +282,105 @@ EOF
   assert_contains_literal "$out" "Fen: 5/5/aaA1A/5/5 w - - 0 1" "blocked push perft restores the root"
 }
 
+test_dynamic_slider_simulation() {
+  load_inline_variants <<'INI'
+[loa-probe:chess]
+customPiece1 = s:xQ
+startFen = k7/6p1/6p1/6s1/8/8/8/4K2R w K - 0 1
+
+[loa-control:loa-probe]
+customPiece1 = s:Q
+INI
+
+  local tmp_ini="${FSX_TMP_INI}"
+  local out
+
+  # The xQ slider travels exactly as many squares as there are pieces on its
+  # line. Castling to g1 must use the post-move occupancy (four g-file pieces
+  # after the king arrives) rather than the pre-move one (three).
+  out=$(run_uci "$ENGINE" "$tmp_ini" loa-probe <<'EOF'
+position startpos
+go perft 1
+EOF
+)
+  assert_not_contains "$out" "^e1g1: 1$" "castling through a simulated dynamic-slider attack"
+  assert_contains "$out" "^Nodes searched: 14$" "dynamic-slider simulated occupancy node count"
+
+  # A plain queen attacks g1 in both states, so castling stays illegal there.
+  out=$(run_uci "$ENGINE" "$tmp_ini" loa-control <<'EOF'
+position startpos
+go perft 1
+EOF
+)
+  assert_not_contains "$out" "^e1g1: 1$" "plain queen control still forbids castling"
+  assert_contains "$out" "^Nodes searched: 13$" "plain queen control node count"
+}
+
+test_wrapped_nobi_drop() {
+  load_inline_variants <<'INI'
+[probe-tictactoe]
+maxRank = 8
+maxFile = 8
+pieceToCharTable = -
+king = -
+immobile = p
+startFen = 8/8/8/8/8/8/8/8[] w - - 0 1
+pieceDrops = true
+freeDrops = true
+doubleStep = false
+castling = false
+stalemateValue = draw
+immobilityIllegal = false
+connectN = 3
+
+[probe-kopano:probe-tictactoe]
+mustDrop = true
+openingSwapDrop = true
+openingSwapMirrorMainDiagonal = true
+freeDrops = true
+connectN = 0
+connectHorizontal = true
+connectVertical = true
+connectDiagonal = false
+connectRegion1White = a*
+connectRegion2White = h*
+connectRegion1Black = *1
+connectRegion2Black = *8
+weakDiagonalConnect = true
+reciprocalWeakConnectionDrop = true
+weakCrosscutDropIllegal = true
+nMoveRule = 0
+passOnStalemate = true
+startFen = 8/8/8/8/8/8/8/8[] w - - 0 1
+
+[probe-konobi:probe-kopano]
+weakConnectionNobiImpossible = true
+cylindrical = true
+INI
+
+  local tmp_ini="${FSX_TMP_INI}"
+  local out
+
+  # The white stone on a4 is diagonally adjacent to g3 only after wrapping
+  # over the file seam. Raw anchor+step arithmetic looked at off-board files
+  # and concluded a strong follow-up existed, forbidding the drop.
+  out=$(run_uci "$ENGINE" "$tmp_ini" probe-konobi <<'EOF'
+position fen 8/8/8/8/P4p2/8/7P/1P3P1p[Pp] w - - 0 1
+go perft 1
+EOF
+)
+  assert_contains "$out" "^P@g3: 1$" "wrapped-file strong follow-up is blocked by the stone on a4"
+  assert_contains "$out" "^Nodes searched: 51$" "wrapped konobi drop set"
+
+  # Control: without that wrapped neighbour the drop stays forbidden.
+  out=$(run_uci "$ENGINE" "$tmp_ini" probe-konobi <<'EOF'
+position fen 8/8/8/8/5p2/8/7P/1P3P1p[Pp] w - - 0 1
+go perft 1
+EOF
+)
+  assert_not_contains "$out" "^P@g3: 1$" "wrapped follow-up control without the a4 stone"
+}
+
 test_hole_squares() {
   load_inline_variants <<'INI'
 [hole-squares:chess]
@@ -409,4 +508,6 @@ test_move_morph
 test_edge_insert
 test_wrapped_push
 test_wrapped_push_blocked_capture
+test_dynamic_slider_simulation
+test_wrapped_nobi_drop
 test_hole_squares

@@ -4672,6 +4672,13 @@ bool Position::placement_rules_legal(Move m, Color us) const {
       };
 
       auto strong_nonweak_followup_exists = [&](Square anchor) {
+          // Raw square arithmetic wraps across file/rank seams and accepts
+          // squares off a sub-capacity board. Step like a real move instead.
+          auto step_to = [&](Square from, int df, int dr) -> Square {
+              Square to = SQ_NONE;
+              return advance_square(*this, from, df, dr, to) && (board_bb() & to) ? to : SQ_NONE;
+          };
+          auto on_board = [&](Square sq) { return sq != SQ_NONE; };
           auto occupied_any = [&](Square sq) { return bool(occupied & sq); };
           auto friend_at = [&](Square sq) {
               Piece p = piece_after(sq);
@@ -4684,46 +4691,54 @@ bool Position::placement_rules_legal(Move m, Color us) const {
           auto not_friend_at = [&](Square sq) { return !friend_at(sq); };
 
           auto pattern_blocked = [&](Square q) {
-              if (q == anchor + NORTH)
+              Square north = step_to(anchor, 0, 1);
+              if (on_board(north) && q == north)
               {
-                  Square nn = q + NORTH, nne = q + NORTH_EAST, nnw = q + NORTH_WEST;
-                  return (is_ok(nne) && friend_at(nne) && is_ok(nn) && not_friend_at(nn) && is_ok(anchor + NORTH_EAST) && not_friend_at(anchor + NORTH_EAST))
-                      || (is_ok(nnw) && friend_at(nnw) && is_ok(nn) && not_friend_at(nn) && is_ok(anchor + NORTH_WEST) && not_friend_at(anchor + NORTH_WEST))
-                      || (is_ok(nn) && friend_at(nn) && is_ok(nne) && enemy_at(nne) && is_ok(anchor + NORTH_EAST) && enemy_at(anchor + NORTH_EAST))
-                      || (is_ok(nn) && friend_at(nn) && is_ok(nnw) && enemy_at(nnw) && is_ok(anchor + NORTH_WEST) && enemy_at(anchor + NORTH_WEST));
+                  Square nn = step_to(q, 0, 1), nne = step_to(q, 1, 1), nnw = step_to(q, -1, 1);
+                  Square aNE = step_to(anchor, 1, 1), aNW = step_to(anchor, -1, 1);
+                  return (on_board(nne) && friend_at(nne) && on_board(nn) && not_friend_at(nn) && on_board(aNE) && not_friend_at(aNE))
+                      || (on_board(nnw) && friend_at(nnw) && on_board(nn) && not_friend_at(nn) && on_board(aNW) && not_friend_at(aNW))
+                      || (on_board(nn) && friend_at(nn) && on_board(nne) && enemy_at(nne) && on_board(aNE) && enemy_at(aNE))
+                      || (on_board(nn) && friend_at(nn) && on_board(nnw) && enemy_at(nnw) && on_board(aNW) && enemy_at(aNW));
               }
-              if (q == anchor + SOUTH)
+              Square south = step_to(anchor, 0, -1);
+              if (on_board(south) && q == south)
               {
-                  Square ss = q + SOUTH, sse = q + SOUTH_EAST, ssw = q + SOUTH_WEST;
-                  return (is_ok(sse) && friend_at(sse) && is_ok(ss) && not_friend_at(ss) && is_ok(anchor + SOUTH_EAST) && not_friend_at(anchor + SOUTH_EAST))
-                      || (is_ok(ssw) && friend_at(ssw) && is_ok(ss) && not_friend_at(ss) && is_ok(anchor + SOUTH_WEST) && not_friend_at(anchor + SOUTH_WEST))
-                      || (is_ok(ss) && friend_at(ss) && is_ok(sse) && enemy_at(sse) && is_ok(anchor + SOUTH_EAST) && enemy_at(anchor + SOUTH_EAST))
-                      || (is_ok(ss) && friend_at(ss) && is_ok(ssw) && enemy_at(ssw) && is_ok(anchor + SOUTH_WEST) && enemy_at(anchor + SOUTH_WEST));
+                  Square ss = step_to(q, 0, -1), sse = step_to(q, 1, -1), ssw = step_to(q, -1, -1);
+                  Square aSE = step_to(anchor, 1, -1), aSW = step_to(anchor, -1, -1);
+                  return (on_board(sse) && friend_at(sse) && on_board(ss) && not_friend_at(ss) && on_board(aSE) && not_friend_at(aSE))
+                      || (on_board(ssw) && friend_at(ssw) && on_board(ss) && not_friend_at(ss) && on_board(aSW) && not_friend_at(aSW))
+                      || (on_board(ss) && friend_at(ss) && on_board(sse) && enemy_at(sse) && on_board(aSE) && enemy_at(aSE))
+                      || (on_board(ss) && friend_at(ss) && on_board(ssw) && enemy_at(ssw) && on_board(aSW) && enemy_at(aSW));
               }
-              if (q == anchor + EAST)
+              Square east = step_to(anchor, 1, 0);
+              if (on_board(east) && q == east)
               {
-                  Square ee = q + EAST, nee = q + NORTH_EAST, see = q + SOUTH_EAST;
-                  return (is_ok(nee) && friend_at(nee) && is_ok(ee) && not_friend_at(ee) && is_ok(anchor + NORTH_EAST) && not_friend_at(anchor + NORTH_EAST))
-                      || (is_ok(see) && friend_at(see) && is_ok(ee) && not_friend_at(ee) && is_ok(anchor + SOUTH_EAST) && not_friend_at(anchor + SOUTH_EAST))
-                      || (is_ok(ee) && friend_at(ee) && is_ok(nee) && enemy_at(nee) && is_ok(anchor + NORTH_EAST) && enemy_at(anchor + NORTH_EAST))
-                      || (is_ok(ee) && friend_at(ee) && is_ok(see) && enemy_at(see) && is_ok(anchor + SOUTH_EAST) && enemy_at(anchor + SOUTH_EAST));
+                  Square ee = step_to(q, 1, 0), nee = step_to(q, 1, 1), see = step_to(q, 1, -1);
+                  Square aNE = step_to(anchor, 1, 1), aSE = step_to(anchor, 1, -1);
+                  return (on_board(nee) && friend_at(nee) && on_board(ee) && not_friend_at(ee) && on_board(aNE) && not_friend_at(aNE))
+                      || (on_board(see) && friend_at(see) && on_board(ee) && not_friend_at(ee) && on_board(aSE) && not_friend_at(aSE))
+                      || (on_board(ee) && friend_at(ee) && on_board(nee) && enemy_at(nee) && on_board(aNE) && enemy_at(aNE))
+                      || (on_board(ee) && friend_at(ee) && on_board(see) && enemy_at(see) && on_board(aSE) && enemy_at(aSE));
               }
-              if (q == anchor + WEST)
+              Square west = step_to(anchor, -1, 0);
+              if (on_board(west) && q == west)
               {
-                  Square ww = q + WEST, nww = q + NORTH_WEST, sww = q + SOUTH_WEST;
-                  return (is_ok(nww) && friend_at(nww) && is_ok(ww) && not_friend_at(ww) && is_ok(anchor + NORTH_WEST) && not_friend_at(anchor + NORTH_WEST))
-                      || (is_ok(sww) && friend_at(sww) && is_ok(ww) && not_friend_at(ww) && is_ok(anchor + SOUTH_WEST) && not_friend_at(anchor + SOUTH_WEST))
-                      || (is_ok(ww) && friend_at(ww) && is_ok(nww) && enemy_at(nww) && is_ok(anchor + NORTH_WEST) && enemy_at(anchor + NORTH_WEST))
-                      || (is_ok(ww) && friend_at(ww) && is_ok(sww) && enemy_at(sww) && is_ok(anchor + SOUTH_WEST) && enemy_at(anchor + SOUTH_WEST));
+                  Square ww = step_to(q, -1, 0), nww = step_to(q, -1, 1), sww = step_to(q, -1, -1);
+                  Square aNW = step_to(anchor, -1, 1), aSW = step_to(anchor, -1, -1);
+                  return (on_board(nww) && friend_at(nww) && on_board(ww) && not_friend_at(ww) && on_board(aNW) && not_friend_at(aNW))
+                      || (on_board(sww) && friend_at(sww) && on_board(ww) && not_friend_at(ww) && on_board(aSW) && not_friend_at(aSW))
+                      || (on_board(ww) && friend_at(ww) && on_board(nww) && enemy_at(nww) && on_board(aNW) && enemy_at(aNW))
+                      || (on_board(ww) && friend_at(ww) && on_board(sww) && enemy_at(sww) && on_board(aSW) && enemy_at(aSW));
               }
               return true;
           };
 
-          static constexpr Direction orth[] = {NORTH, SOUTH, EAST, WEST};
-          for (Direction d : orth)
+          static constexpr int orth[4][2] = {{0, 1}, {0, -1}, {1, 0}, {-1, 0}};
+          for (const auto& d : orth)
           {
-              Square q = anchor + d;
-              if (!is_ok(q) || occupied_any(q))
+              Square q = step_to(anchor, d[0], d[1]);
+              if (!on_board(q) || occupied_any(q))
                   continue;
               if (!pattern_blocked(q))
                   return true;
@@ -8352,7 +8367,10 @@ inline void assert_no_move_undo_payload(const StateInfo* st) {
 
 void Position::apply_gravity(Key& k) {
   st->gravity.squares = board_size_bb(max_file(), max_rank());
-  st->gravity.occupied = st->gravity.squares & pieces();
+  // Walls and holes are in pieces() but are never snapshotted below. Keep them
+  // out of occupied so undo_move() cannot restore a stale entry onto a wall.
+  // Dead squares stay in: self-destruct undo restores its victim through here.
+  st->gravity.occupied = st->gravity.squares & pieces() & board_bb();
   st->gravity.orientationBB[0] = st->orientationBB[0];
   st->gravity.orientationBB[1] = st->orientationBB[1];
 

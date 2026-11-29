@@ -316,8 +316,9 @@ struct PushUndo {
 struct GravityUndo {
   Bitboard squares = Bitboard(0);
   Bitboard occupied = Bitboard(0);
-  // Only entries in occupied are read during undo; stale empty-square entries
-  // therefore do not need to be cleared for every gravity move.
+  // Only entries in occupied are read during undo. apply_gravity() keeps
+  // walls/holes out of occupied because they have no snapshot entry, so stale
+  // entries there never need clearing for every gravity move.
   PackedReversiblePiece pieces[SQUARE_NB];
   Bitboard orientationBB[2] = {};
 
@@ -1094,7 +1095,7 @@ public:
   template <MoveModality Modality, int Phase>
   Bitboard configured_wrapped_targets(const PieceInfo* pi, Color c, Square s, Bitboard occ, bool wrapFile, bool wrapRank) const;
   template <MoveModality Modality, int Phase>
-  Bitboard configured_ordinary_targets(const PieceInfo* pi, Color c, Square s, Bitboard occ, PieceType movePt) const;
+  Bitboard configured_ordinary_targets(const PieceInfo* pi, Color c, Square s, Bitboard occ, Bitboard occupiedAll, PieceType movePt) const;
   Bitboard universal_hopper_potential_bb(PieceType pt, Square s) const;
   Bitboard push_targets_from(Color c, PieceType pt, Square s) const;
   Bitboard slider_blockers(Bitboard sliders, Square s, Bitboard& pinners, Color c) const;
@@ -1369,7 +1370,7 @@ private:
                                          MidpointFn midpoint) const;
   template <bool Initial=false>
   Bitboard special_rider_bb(const PieceInfo* pi, MoveModality modality,
-                            Square sq, Bitboard occupied,
+                            Square sq, Bitboard occupied, Bitboard occupiedAll,
                             Bitboard boardMask, Bitboard ownPieces,
                             Color c, bool captureMode,
                             bool includeOwnBlockedAttacks = false) const;
@@ -1917,7 +1918,7 @@ inline Bitboard Position::configured_wrapped_targets(const PieceInfo* pi, Color 
 }
 
 template <MoveModality Modality, int Phase>
-inline Bitboard Position::configured_ordinary_targets(const PieceInfo* pi, Color c, Square s, Bitboard occ, PieceType movePt) const {
+inline Bitboard Position::configured_ordinary_targets(const PieceInfo* pi, Color c, Square s, Bitboard occ, Bitboard occupiedAll, PieceType movePt) const {
     Bitboard b = 0;
     constexpr bool quietMode = Modality == MODALITY_QUIET;
 
@@ -1926,7 +1927,7 @@ inline Bitboard Position::configured_ordinary_targets(const PieceInfo* pi, Color
         b |= moves_bb<true>(c, movePt, s, occ);
     }
 
-    b |= special_rider_bb<Phase == 1>(pi, Modality, s, occ, board_bb(), pieces(c), c, !quietMode, !quietMode);
+    b |= special_rider_bb<Phase == 1>(pi, Modality, s, occ, occupiedAll, board_bb(), pieces(c), c, !quietMode, !quietMode);
     if constexpr (Phase == 0 || quietMode)
     {
         b |= hopper_targets(pi->hopper[Phase][Modality], c, s, occ, quietMode);
@@ -4573,7 +4574,7 @@ inline bool Position::is_valid_hopper_destination(const PieceInfo::HopperProfile
 template <bool Initial>
 inline Bitboard Position::special_rider_bb(const PieceInfo* pi, MoveModality modality,
                                            Square sq, Bitboard occupied,
-                                           Bitboard boardMask, Bitboard ownPieces,
+                                           Bitboard occupiedAll, Bitboard boardMask, Bitboard ownPieces,
                                            Color c, bool captureMode,
                                            bool includeOwnBlockedAttacks) const
 {
@@ -4609,7 +4610,7 @@ inline Bitboard Position::special_rider_bb(const PieceInfo* pi, MoveModality mod
 
               Bitboard dynBlockers = occupied & ~transparentPieces;
 
-              Bitboard b_dyn = Position::dynamic_slider_bb(singleDirSlider, sq, dynBlockers, byTypeBB[ALL_PIECES], c, ownPieces, captureMode, includeOwnBlockedAttacks);
+              Bitboard b_dyn = Position::dynamic_slider_bb(singleDirSlider, sq, dynBlockers, occupiedAll, c, ownPieces, captureMode, includeOwnBlockedAttacks);
               Bitboard b_hop = hopIt->second.isHopper
                                ? universal_hopper_bb(singleDirHopper, sq, occupied, ownPieces, c, captureMode, includeOwnBlockedAttacks)
                                : ~Bitboard(0);
@@ -4623,7 +4624,7 @@ inline Bitboard Position::special_rider_bb(const PieceInfo* pi, MoveModality mod
       }
 
       if (!pureDynamicDirs.empty())
-          b |= Position::dynamic_slider_bb(pureDynamicDirs, sq, occupied, byTypeBB[ALL_PIECES], c, ownPieces, captureMode, includeOwnBlockedAttacks);
+          b |= Position::dynamic_slider_bb(pureDynamicDirs, sq, occupied, occupiedAll, c, ownPieces, captureMode, includeOwnBlockedAttacks);
 
       b |= combinedDynamicHopperAttacks;
   }
@@ -5211,11 +5212,11 @@ inline Bitboard Position::attacks_from(Color c, PieceType pt, Square s, Bitboard
 
   Bitboard b = attacks_bb(c, movePt, s, occ);
 
-  b |= configured_ordinary_targets<MODALITY_CAPTURE, 0>(pi, c, s, occ, movePt);
+  b |= configured_ordinary_targets<MODALITY_CAPTURE, 0>(pi, c, s, occ, occupancy, movePt);
 
   if (initial_attack_enabled<Initial>(c, pt, s))
   {
-      b |= configured_ordinary_targets<MODALITY_CAPTURE, 1>(pi, c, s, occ, movePt);
+      b |= configured_ordinary_targets<MODALITY_CAPTURE, 1>(pi, c, s, occ, occupancy, movePt);
   }
 
 
@@ -5375,11 +5376,11 @@ inline Bitboard Position::moves_from(Color c, PieceType pt, Square s, Bitboard o
 
   Bitboard b = (moves_bb<false>(c, movePt, s, occ) | extraDestinations);
 
-  b |= configured_ordinary_targets<MODALITY_QUIET, 0>(pi, c, s, occ, movePt);
+  b |= configured_ordinary_targets<MODALITY_QUIET, 0>(pi, c, s, occ, occupancy, movePt);
 
   if (initial_move_enabled<Initial>(c, pt, s))
   {
-      b |= configured_ordinary_targets<MODALITY_QUIET, 1>(pi, c, s, occ, movePt);
+      b |= configured_ordinary_targets<MODALITY_QUIET, 1>(pi, c, s, occ, occupancy, movePt);
   }
   // Xiangqi soldier
   if (pt == SOLDIER && !(zone_bb(c, var->soldierPromotionRank, max_rank()) & s))

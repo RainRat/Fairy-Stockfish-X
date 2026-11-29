@@ -1672,6 +1672,22 @@ void state() {
         }
     }
 
+    // pieces() includes wall squares, but apply_gravity() only snapshots real
+    // pieces. Tracking walls in gravity.occupied made undo restore stale
+    // entries onto them.
+    set_position(pos, states, "gravity-wall-test",
+                 "8/8/8/8/8/8/8/2P*1^[] w - - 0 1");
+    Move gravityMove = parse_move(pos, "P@a2");
+    check(pos.legal(gravityMove), "gravity/wall probe drop was illegal");
+    states->emplace_back();
+    pos.do_move(gravityMove, states->back());
+    check(!(pos.state()->gravity.occupied & square_bb(SQ_D1)),
+          "gravity snapshot tracked a wall square");
+    pos.undo_move(gravityMove);
+    states->pop_back();
+    check(pos.piece_on(SQ_D1) == NO_PIECE,
+          "gravity undo spawned a piece onto a wall square");
+
     const std::string prevVariant = std::string(Options["UCI_Variant"]);
     const int prevHash = int(Options["Hash"]);
     const bool prevPonder = bool(Options["Ponder"]);
@@ -2279,6 +2295,25 @@ king = -
 checking = false
 prisonPawnPromotion = true
 startFen = 8/8/8/8/8/8/4P3/8 w - - 0 1
+
+[gravity-wall-base]
+maxRank = 8
+maxFile = 8
+pieceToCharTable = -
+king = -
+immobile = p
+startFen = 8/8/8/8/8/8/8/8[] w - - 0 1
+pieceDrops = true
+freeDrops = true
+doubleStep = false
+castling = false
+stalemateValue = draw
+immobilityIllegal = false
+connectN = 0
+
+[gravity-wall-test:gravity-wall-base]
+gravity = south
+startFen = 8/8/8/8/8/8/8/2P*1^[] w - - 0 1
 
 [dots-boxes-2x2:fairy]
 maxRank = 5
