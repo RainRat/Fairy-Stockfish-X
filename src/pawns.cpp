@@ -172,10 +172,11 @@ namespace {
         // Score this pawn
         if ((support | phalanx) && !pos.sittuyin_promotion())
         {
-            int v =  Connected[r] * (2 + bool(phalanx) - bool(opposed)) * (r == RANK_2 && pos.captures_to_hand() ? 3 : 1)
+            // Only the first seven ranks are tuned; taller boards reuse the top value.
+            int v =  Connected[std::min<int>(r, int(RANK_7))] * (2 + bool(phalanx) - bool(opposed)) * (r == RANK_2 && pos.captures_to_hand() ? 3 : 1)
                    + 22 * popcount(support);
             if (pos.count<PAWN>(Us) > popcount(pos.board_bb()) / 4)
-                v = popcount(support | phalanx) * HordeConnected[bool(opposed)][r];
+                v = popcount(support | phalanx) * HordeConnected[bool(opposed)][std::min<int>(r, int(RANK_7))];
 
             score += make_score(v, v * (r - 2) / 4);
         }
@@ -200,7 +201,7 @@ namespace {
                     + WeakLever * more_than_one(lever);
 
         if (blocked && r >= RANK_5)
-            score += BlockedPawn[r - RANK_5];
+            score += BlockedPawn[std::min<int>(r - RANK_5, 1)];
     }
 
     // Double pawn evaluation if there are no non-pawn pieces
@@ -283,15 +284,17 @@ Score Entry::evaluate_shelter(const Position& pos, Square ksq) const {
       b = theirPawns & file_bb(f);
       int theirRank = b ? relative_rank(Us, frontmost_sq(Them, b), pos.max_rank()) : 0;
 
-      int d = std::min<int>(edge_distance(f, pos.max_file()),
-                            int(sizeof(ShelterStrength) / sizeof(ShelterStrength[0])) - 1);
-      bonus += make_score(ShelterStrength[d][ourRank], 0) * (1 + (pos.captures_to_hand() && ourRank <= RANK_2)
-                                                               + (pos.check_counting() && d == 0 && ourRank == RANK_2));
+      // Only the first four files and seven ranks are tuned; wider/taller boards
+      // reuse the tuned edge values instead of the zero-initialized tails.
+      int d = std::min<int>(edge_distance(f, pos.max_file()), int(FILE_D));
+      bonus += make_score(ShelterStrength[d][std::min<int>(ourRank, int(RANK_7))], 0)
+             * (1 + (pos.captures_to_hand() && ourRank <= RANK_2)
+                  + (pos.check_counting() && d == 0 && ourRank == RANK_2));
 
       if (ourRank && (ourRank == theirRank - 1))
-          bonus -= BlockedStorm[theirRank];
+          bonus -= BlockedStorm[std::min<int>(theirRank, int(RANK_7))];
       else
-          bonus -= make_score(UnblockedStorm[d][theirRank], 0);
+          bonus -= make_score(UnblockedStorm[d][std::min<int>(theirRank, int(RANK_7))], 0);
   }
 
   // King On File

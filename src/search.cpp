@@ -634,10 +634,15 @@ void Thread::search() {
       if (!Threads.stop)
           completedDepth = rootDepth;
 
+      // Keep the fallback line current even when the best move is unchanged:
+      // a later mid-iteration rollback must restore this depth, not depth 1.
+      if (!Threads.stop) {
+          lastBestScore = rootMoves[0].score;
+          lastBestPV = rootMoves[0].pv;
+      }
+
       if (rootMoves[0].pv[0] != lastBestMove) {
          lastBestMove = rootMoves[0].pv[0];
-         lastBestScore = rootMoves[0].score;
-         lastBestPV = rootMoves[0].pv;
          lastBestMoveDepth = rootDepth;
       }
 
@@ -1039,11 +1044,13 @@ namespace {
     else
     {
         // In case of null move search use previous static eval with a different sign
-        // and addition of two tempos
+        // and addition of two tempos. evaluate() adds +80 * captures_to_hand()
+        // after flipping the side-to-move sign, so negating the parent value must
+        // add that term back twice.
         if ((ss-1)->currentMove != MOVE_NULL)
             ss->staticEval = eval = evaluate(pos);
         else
-            ss->staticEval = eval = -(ss-1)->staticEval;
+            ss->staticEval = eval = -(ss-1)->staticEval + 160 * pos.captures_to_hand();
 
         // Save static evaluation into transposition table
         tte->save(posKey, VALUE_NONE, ss->ttPv, BOUND_NONE, DEPTH_NONE, MOVE_NONE, eval);
@@ -1800,6 +1807,8 @@ moves_loop: // When in check, search starts from here
             pos.do_move(forced, st);
             value = -qsearch<nodeType>(pos, ss+1, -beta, -alpha, depth - 1);
             pos.undo_move(forced);
+            if (PvNode)
+                update_pv(ss->pv, forced, (ss+1)->pv);
             return value;
         }
     }
@@ -1819,6 +1828,8 @@ moves_loop: // When in check, search starts from here
             pos.do_move(forced, st);
             value = -qsearch<nodeType>(pos, ss+1, -beta, -alpha, depth - 1);
             pos.undo_move(forced);
+            if (PvNode)
+                update_pv(ss->pv, forced, (ss+1)->pv);
             return value;
         }
     }
@@ -1864,10 +1875,11 @@ moves_loop: // When in check, search starts from here
         }
         else
             // In case of null move search use previous static eval with a different sign
-            // and addition of two tempos
+            // and addition of two tempos, compensating the unflipped captures-to-hand
+            // offset in evaluate() (see the main search path).
             ss->staticEval = bestValue =
             (ss-1)->currentMove != MOVE_NULL ? evaluate(pos)
-                                             : -(ss-1)->staticEval;
+                                             : (-(ss-1)->staticEval + 160 * pos.captures_to_hand());
 
         // Stand pat. Return immediately if static value is at least beta
         if (bestValue >= beta)
@@ -1926,7 +1938,7 @@ moves_loop: // When in check, search starts from here
                && victim != NO_PIECE
                && (pos.extinction_piece_types(~pos.side_to_move()) & type_of(victim)))
           &&  futilityBase > -VALUE_KNOWN_WIN
-          &&  type_of(move) != PROMOTION)
+          &&  !is_promotion_move(move))
       {
 
           if (moveCount > 2)

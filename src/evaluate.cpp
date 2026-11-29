@@ -857,8 +857,9 @@ namespace {
                 // when the bishop is outside the pawn chain.
                 Bitboard blocked = pos.pieces(Us, PAWN) & shift<Down>(pos.pieces());
 
-                int bishopPawnFile = std::min<int>(edge_distance(file_of(s), pos.max_file()),
-                                                   int(sizeof(BishopPawns) / sizeof(BishopPawns[0])) - 1);
+                // Only four entries are tuned; wider boards must reuse the edge
+                // value instead of the zero-initialized tail of the array.
+                int bishopPawnFile = std::min<int>(edge_distance(file_of(s), pos.max_file()), int(FILE_D));
                 score -= BishopPawns[bishopPawnFile] * pos.pawns_on_same_color_squares(Us, s)
                                      * (!(attackedBy[Us][PAWN] & s) + popcount(blocked & centerFiles));
 

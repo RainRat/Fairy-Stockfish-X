@@ -1826,7 +1826,7 @@ inline Bitboard Position::surround_capture_hostile_region() const {
 
 inline EndgameEval Position::endgame_eval() const {
   assert(var != nullptr);
-  return !count_in_hand(ALL_PIECES) && (var->endgameEval != EG_EVAL_CHESS || count<KING>() == 2) ? var->endgameEval : NO_EG_EVAL;
+  return !count_in_hand(ALL_PIECES) && (var->endgameEval != EG_EVAL_CHESS || (count<KING>(WHITE) == 1 && count<KING>(BLACK) == 1)) ? var->endgameEval : NO_EG_EVAL;
 }
 
 inline Bitboard Position::double_step_region(Color c) const {

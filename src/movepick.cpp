@@ -134,7 +134,7 @@ MovePicker::MovePicker(const Position& p, Move ttm, Value th, const GateHistory*
   stage = PROBCUT_TT + !(ttm && pos.capture_or_promotion(ttm)
                              && pos.pseudo_legal(ttm)
                              && (   pos.see_pruning_unreliable(ttm)
-                                 || type_of(ttm) == PROMOTION
+                                 || is_promotion_move(ttm)
                                  || pos.see_ge(ttm, threshold)));
 }
 
@@ -507,7 +507,7 @@ top:
   case PROBCUT:
       if (Move m = select<Best>([&](){
               return pos.see_pruning_unreliable(*cur)
-                  || type_of(*cur) == PROMOTION
+                  || is_promotion_move(*cur)
                   || pos.see_ge(*cur, threshold);
           }))
           return m;

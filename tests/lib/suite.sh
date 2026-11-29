@@ -294,6 +294,7 @@ run_search_evaluation() {
     legacy freeze-evaluation-cache.sh 2m "${ENGINE}" "${VARIANTS}"
     legacy standard-lazy-parity.sh 1m "${ENGINE}" "${VARIANTS}"
     legacy eval-geometry-regressions.sh 3m "${ENGINE}" "${VARIANTS}"
+    legacy eval-table-tails.sh 2m "${ENGINE}" "${VARIANTS}"
     legacy eval-pawnkey-stability.sh 2m "${ENGINE}" "${VARIANTS}"
     legacy eval-variant-cache-reset.sh 2m "${ENGINE}" "${VARIANTS}"
     legacy asymmetric-extinction-evaluation.sh 3m "${ENGINE}"
