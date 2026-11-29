@@ -431,22 +431,89 @@ grep -q "^a1h1: 1$" <<<"${out}"
 ! grep -q "^a1c1:" <<<"${out}"
 
 # 25. Test cylindrical push across the file edge with both direct and stepwise analyzers.
-out=$(run_cmds "cylindrical-push-direct" "${TEMP_INI}" "position startpos
+for variant in cylindrical-push-direct cylindrical-push-stepwise; do
+  out=$(run_cmds "$variant" "${TEMP_INI}" "position startpos
 go perft 1")
-grep -q "^e1a1: 1$" <<<"${out}"
-! grep -q "^e1a1: 2$" <<<"${out}"
+  assert_contains "$out" "^e1a1: 1$" "wrapped push is generated once"
+  assert_not_contains "$out" "^e1a1: 2$" "wrapped push is not duplicated"
 
-out=$(run_cmds "cylindrical-push-direct" "${TEMP_INI}" "position fen 5/5/5/5/rrrrR w - - 0 1
+  # A full row still pushes on a cylinder: the wrapped chain lands on the
+  # mover's origin, so no piece has to leave the board.
+  out=$(run_cmds "$variant" "${TEMP_INI}" "position fen 5/5/5/5/rrrrR w - - 0 1
 go perft 1")
-! grep -q "^e1a1:" <<<"${out}"
+  assert_contains "$out" "^e1a1: 1$" "full wrapped row keeps the seam push available"
 
-out=$(run_cmds "cylindrical-push-stepwise" "${TEMP_INI}" "position startpos
-go perft 1")
-grep -q "^e1a1: 1$" <<<"${out}"
+  out=$(run_cmds "$variant" "${TEMP_INI}" "position fen 5/5/5/5/rrrrR w - - 0 1 moves e1a1
+d")
+  assert_contains_literal "$out" "Fen: 5/5/5/5/Rrrr1 b - - 0 1" "full wrapped row shifts the chain across the seam"
+done
 
-out=$(run_cmds "cylindrical-push-stepwise" "${TEMP_INI}" "position fen 5/5/5/5/rrrrR w - - 0 1
+# 25b. Reverse-direction push across the file seam. The pushed rook ends on
+# file E, so the do/undo backward walk has to wrap instead of subtracting past
+# the right edge.
+for variant in cylindrical-push-direct cylindrical-push-stepwise; do
+  out=$(run_cmds "$variant" "${TEMP_INI}" "position fen 5/5/5/5/rR3 w - - 0 1
 go perft 1")
-! grep -q "^e1a1:" <<<"${out}"
+  assert_contains "$out" "^b1a1: 1$" "reverse seam push is generated"
+  assert_nodes "$out" 8
+
+  out=$(run_cmds "$variant" "${TEMP_INI}" "position fen 5/5/5/5/rR3 w - - 0 1 moves b1a1
+d")
+  assert_contains_literal "$out" "Fen: 5/5/5/5/R3r b - - 1 1" "reverse seam push lands the rook on file E"
+
+  out=$(run_cmds "$variant" "${TEMP_INI}" "position fen 5/5/5/5/rR3 w - - 0 1
+go perft 3
+d")
+  assert_nodes "$out" 512
+  assert_contains_literal "$out" "Fen: 5/5/5/5/rR3 w - - 0 1" "reverse seam perft restores the root"
+done
+
+# 25c. Forward-direction push whose tail lands on file A after wrapping. The
+# backward walk from that tail used to step past the left edge.
+for variant in cylindrical-push-direct cylindrical-push-stepwise; do
+  out=$(run_cmds "$variant" "${TEMP_INI}" "position fen 5/5/5/5/3Rr w - - 0 1
+go perft 1")
+  assert_contains "$out" "^d1e1: 1$" "forward seam push is generated"
+  assert_nodes "$out" 8
+
+  out=$(run_cmds "$variant" "${TEMP_INI}" "position fen 5/5/5/5/3Rr w - - 0 1 moves d1e1
+d")
+  assert_contains_literal "$out" "Fen: 5/5/5/5/r3R b - - 1 1" "forward seam push lands the rook on file A"
+
+  out=$(run_cmds "$variant" "${TEMP_INI}" "position fen 5/5/5/5/3Rr w - - 0 1
+go perft 3
+d")
+  assert_nodes "$out" 512
+  assert_contains_literal "$out" "Fen: 5/5/5/5/3Rr w - - 0 1" "forward seam perft restores the root"
+done
+
+# 25d. Blocked wrapped-file push: the pushed rook meets a friendly rook on the
+# far side of the seam. The direct chain shoves the blocker along; the
+# enemy-only chain removes the pushed rook instead.
+for variant in cylindrical-push-direct cylindrical-push-stepwise; do
+  out=$(run_cmds "$variant" "${TEMP_INI}" "position fen 5/5/5/5/rR2R w - - 0 1
+go perft 1")
+  assert_contains "$out" "^b1a1: 1$" "blocked seam push is generated"
+  assert_nodes "$out" 14
+
+  if [[ "$variant" == cylindrical-push-direct ]]; then
+    expected_fen="Fen: 5/5/5/5/R2Rr b - - 1 1"
+    expected_nodes=1574
+  else
+    expected_fen="Fen: 5/5/5/5/R3R b - - 0 1"
+    expected_nodes=1454
+  fi
+
+  out=$(run_cmds "$variant" "${TEMP_INI}" "position fen 5/5/5/5/rR2R w - - 0 1 moves b1a1
+d")
+  assert_contains_literal "$out" "$expected_fen" "blocked seam push resolves the friendly blocker"
+
+  out=$(run_cmds "$variant" "${TEMP_INI}" "position fen 5/5/5/5/rR2R w - - 0 1
+go perft 3
+d")
+  assert_nodes "$out" "$expected_nodes"
+  assert_contains_literal "$out" "Fen: 5/5/5/5/rR2R w - - 0 1" "blocked seam perft restores the root"
+done
 
 # 26. Test cylindrical + ski-slip skips the first square (and is blocked by it)
 out=$(run_cmds "cylindrical-ski-slip" "${TEMP_INI}" "position startpos
