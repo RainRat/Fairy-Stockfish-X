@@ -12109,7 +12109,7 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
   // moves elsewhere do not defeat mate.
   if (sole_pseudo_royal_mated())
   {
-      result = mated_in(ply);
+      result = pseudo_royal_value(ply);
       return true;
   }
 

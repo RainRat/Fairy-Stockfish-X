@@ -1343,6 +1343,15 @@ void locust_all() {
                  "7k/8/3p4/8/3p4/3D4/8/K7 w - - 0 1");
     check(atomicPos.see_ge(make<NORMAL>(SQ_D3, SQ_D7), Value(150)),
           "locust_all atomic SEE ignored secondary capture value");
+
+    // EQUI_STOPPER look-ahead finds the second hurdle behind the landing
+    // square; it must reject a friendly hurdle just like the ordinary path.
+    Position equiPos;
+    StateListPtr equiStates;
+    set_position(equiPos, equiStates, "equi-locust-friendly",
+                 "7k/8/8/P7/8/8/8/D6K w - - 0 1");
+    check(equiPos.jump_capture_square(SQ_A1, SQ_A3) == SQ_NONE,
+          "equi locust_last captured a friendly hurdle without self-capture");
 }
 
 void occupancy() {
@@ -1908,6 +1917,35 @@ void adjudication() {
     check(!pushing.hasPushing && pushing.connectionMoverOnly,
           "inactive piece strength incorrectly enabled pushing behavior");
 
+    // Pulling is derived for the lazy-evaluation flags but was missing from
+    // simpleLegality, so a chess-piece variant with pull strength still took
+    // the short-cut attack/legality path.
+    Variant pulling;
+    pulling.pullingStrength[ROOK] = 1;
+    pulling.conclude();
+    check(!pulling.simpleLegality,
+          "conclude did not clear simpleLegality for a pulling variant");
+    pulling.pullingStrength[ROOK] = 0;
+    pulling.conclude();
+    check(pulling.simpleLegality,
+          "conclude did not restore simpleLegality after pull strength was removed");
+
+    // A per-color bool override must take precedence over a global piece-set
+    // setting in both overloads, as it already did in the no-argument form.
+    Variant selfCap = *variants.get("chess");
+    selfCap.selfCaptureTypes = piece_set(ROOK);
+    selfCap.selfCapture[WHITE] = true;
+    selfCap.selfCapture[BLACK] = false;
+    UCI::init_variant(&selfCap);
+    states = StateListPtr(new std::deque<StateInfo>(1));
+    pos.set(&selfCap, "4k3/8/8/8/8/8/8/R3K3 w - - 0 1", false, &states->back(), nullptr);
+    check(pos.self_capture() && pos.self_capture(KNIGHT) && pos.self_capture(ROOK),
+          "white selfCapture override was ignored by the piece-type query");
+    states = StateListPtr(new std::deque<StateInfo>(1));
+    pos.set(&selfCap, "4k3/8/8/8/8/8/8/R3K3 b - - 0 1", false, &states->back(), nullptr);
+    check(!pos.self_capture() && !pos.self_capture(ROOK),
+          "black selfCapture override was ignored by the piece-type query");
+
     set_position(pos, states, "push-connect",
                  "6/6/6/Rr1rr1/6 w - - 0 1");
     check(!variants.get("push-connect")->connectionMoverOnly,
@@ -2034,6 +2072,12 @@ void adjudication() {
 
     set_position(pos, states, "prison-no-king", "8/8/8/8/8/8/4P3/8 w - - 0 1");
     expect_nonterminal(pos, "prison promotion without an opponent king");
+
+    // A solitary attacked pseudo-royal is adjudicated by pseudoRoyalValue,
+    // not always as a mate loss.
+    set_position(pos, states, "sole-pseudo-draw", variants.get("sole-pseudo-draw")->startFen.c_str());
+    check(pos.is_immediate_game_end(result) && result == VALUE_DRAW,
+          "sole pseudo-royal mate ignored pseudoRoyalValue = draw");
 
     set_position(pos, states, "checkers",
                  "8/8/5k2/8/8/2K5/8/8 w - - 0 1");
@@ -2226,9 +2270,23 @@ wallingBlack = false
 wallOrMove = true
 wallingRegionWhite = a1
 
+[sole-pseudo-draw:chess]
+maxFile = b
+maxRank = 2
+allowChecks = true
+captureForbidden = k:b
+pseudoRoyalTypes = k b
+pseudoRoyalCount = 1
+pseudoRoyalValue = draw
+startFen = Pb/KP w - - 0 1
+
 [locust-all-audit:chess]
 pieceToCharTable = PNBRQKDFGHS
 customPiece1 = d:c{hurdles: 2,2; pre: 1,*; post: 1,1; hurdle_types: enemy,wall,dead; capture: locust_all}R
+
+[equi-locust-friendly:chess]
+pieceToCharTable = PNBRQKDFGHS
+customPiece1 = d:c{hurdles: 1,1; equi: stopper; capture: locust_last}R
 
 [locust-all-passive-order:chess]
 pieceToCharTable = PNBRQKDFGHS

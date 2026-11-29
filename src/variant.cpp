@@ -2412,6 +2412,7 @@ Variant* Variant::conclude() {
                   && !potions
                   && wallingRule == NO_WALLING
                   && !hasPushing
+                  && !hasPulling
                   && !adjacentSwapMoveTypes
                   && !laserGame
                   && !captureMorph

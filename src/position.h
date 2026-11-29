@@ -2177,6 +2177,8 @@ inline bool Position::self_capture(PieceType pt) const {
   Color us = side_to_move();
   if (var->selfCaptureTypes.has_override(us))
       return bool(var->selfCaptureTypes.get(us) & piece_set(pt));
+  if (var->selfCapture.has_override(us))
+      return var->selfCapture.get(us);
   if (var->selfCaptureTypes != NO_PIECE_SET)
       return bool(var->selfCaptureTypes.get(us) & piece_set(pt));
   return self_capture();
@@ -5690,9 +5692,7 @@ inline Position::HopperMoveDetails Position::resolve_hopper_move_details(Square 
                                   }
                                   if (((profile.hurdleSpecialTypes & hprops.special) != 0) || bool(profile.hurdlePieceTypes & hprops.pcSet))
                                   {
-                                      if (profile.captureMode == PieceInfo::CAPTURE_LOCUST_ALL
-                                          && hprops.isFriendly
-                                          && !self_capture(movePt))
+                                      if (hprops.isFriendly && !self_capture(movePt))
                                       {
                                           invalidProfile = true;
                                           break;
