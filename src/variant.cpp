@@ -2907,7 +2907,12 @@ void VariantMap::parse_istream(std::istream& file) {
                     int nesting = 0;
                     for (size_t i = 0; i < value.size(); ++i)
                     {
-                        if (value[i] == '"') quoted = !quoted;
+                        // A " directly after a piece symbol is a piece ID
+                        // suffix (see Variant::is_piece_id_suffix), not a
+                        // quote delimiter. Treat only standalone quotes as
+                        // delimiters so a suffix cannot hide a later '#'.
+                        if (value[i] == '"' && (i == 0 || !std::isalpha(static_cast<unsigned char>(value[i - 1]))))
+                            quoted = !quoted;
                         else if (!quoted && (value[i] == '{' || value[i] == '[' || value[i] == '(')) ++nesting;
                         else if (!quoted && (value[i] == '}' || value[i] == ']' || value[i] == ')')) --nesting;
                         else if (!quoted && nesting == 0 && value[i] == '#' && i > 0

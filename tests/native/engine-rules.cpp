@@ -183,9 +183,45 @@ void movement() {
           "forced automatic capture was included in quiet generation");
     for (const ExtMove& move : MoveList<QUIET_CHECKS>(pos))
         check(move.move != forced, "quiet-check generation included a forced capture");
+
+    // Swap/pull have a dedicated legality branch. Its probe checked the
+    // physical king but skipped the pseudo-royal safety check applied to
+    // every other move, so a swap that exposed a pseudo-royal was accepted.
+    Position swapPos;
+    StateListPtr swapStates;
+    set_position(swapPos, swapStates, "swap-pseudo-royal",
+                 "1r5k/8/8/8/8/8/8/Bb5K w - - 0 1");
+    Move swapMove = make<SWAP>(SQ_A1, SQ_B1);
+    check(swapPos.pseudo_legal(swapMove),
+          "swap-pseudo-royal fixture no longer offers the bishop swap");
+    check(!swapPos.legal(swapMove),
+          "swap early return ignored a checked pseudo-royal");
+    bool generatedSwap = false;
+    for (const auto& candidate : MoveList<LEGAL>(swapPos))
+        generatedSwap |= candidate.move == swapMove;
+    check(!generatedSwap, "checked pseudo-royal swap was generated as legal");
+
+    // A mandatory-pass ply likewise has to reject a swap; the early return
+    // previously skipped the multimove rule that other moves obey.
+    Position multiPos;
+    StateListPtr multiStates;
+    set_position(multiPos, multiStates, "swap-multimove",
+                 "1r5k/8/8/8/8/8/8/Bb5K w - - 0 2");
+    check(multiPos.multimove_pass(multiPos.game_ply()),
+          "swap-multimove fixture is not on a mandatory-pass ply");
+    check(multiPos.pseudo_legal(swapMove),
+          "swap-multimove fixture no longer offers the bishop swap");
+    check(!multiPos.legal(swapMove),
+          "swap early return ignored the multimove pass rule");
 }
 
 void composable_rules() {
+    // A " is a valid piece ID suffix, not a quote delimiter; it must not
+    // disable stripping of a following whitespace-prefixed # comment.
+    const Variant* quoteVariant = variants.get("quote-comment");
+    check(quoteVariant != nullptr && quoteVariant->pieceToCharTable == "PNBRQKpnbrqkA\"",
+          "piece-ID quote suffix disabled inline comment stripping");
+
     Position pos;
     StateListPtr states;
 
@@ -2887,6 +2923,22 @@ rook = r
 pushingStrength = r:5
 connectN = 3
 startFen = 6/6/6/Rr1rr1/6 w - - 0 1
+
+[quote-comment:chess]
+pieceToCharTable = PNBRQKpnbrqkA" # trailing table comment
+startFen = 8/8/8/8/8/8/8/K6k w - - 0 1
+
+[swap-pseudo-royal:chess]
+castling = false
+adjacentSwapMoveTypes = b
+pseudoRoyalTypes = b
+startFen = 1r5k/8/8/8/8/8/8/Bb5K w - - 0 1
+
+[swap-multimove:chess]
+castling = false
+adjacentSwapMoveTypes = b
+progressiveMultimove = true
+startFen = 1r5k/8/8/8/8/8/8/Bb5K w - - 0 2
 
 [royal-blast-extinction:chess]
 blastOnCapture = true

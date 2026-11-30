@@ -6615,6 +6615,18 @@ bool Position::legal_without_mate_only_probe(Move m) const {
       if (violates_same_player_board_repetition(m))
           return false;
 
+      // Swap/pull have their own occupancy, so the ordinary checks below this
+      // early return cannot see the exchanged pieces. Apply the rules that do
+      // apply here instead of letting them bypass legality entirely.
+      if (var->multimoveOffset || var->progressiveMultimove)
+      {
+          if (passMove != multimove_pass(gamePly))
+              return false;
+          if (multimove_pass(gamePly + 1)
+              && ((!var->multimoveCapture && isCapture) || (!var->multimoveCheck && gives_check(m))))
+              return false;
+      }
+
       StateInfo nextState;
       SimulatedMoveGuard clearSimulation(*this, MOVE_NONE);
       ScopedProbeMove probe(*this, m, nextState);
@@ -6623,7 +6635,8 @@ bool Position::legal_without_mate_only_probe(Move m) const {
           return false;
       if (!allow_checks() && probeRoyal != SQ_NONE && attackers_to_king(probeRoyal, them))
           return false;
-      return true;
+      return (allow_checks() || !pseudo_royal_types() || !checked_pseudo_royals(us))
+          && (!anti_royal_types() || !checked_anti_royals(us));
   }
 
   // Illegal drop move
@@ -7331,6 +7344,8 @@ bool Position::pseudo_legal(const Move m) const {
   if (laser_game() && is_gating(m))
   {
       Square rotateSq = rotation_square(m);
+      if (!is_ok(rotateSq))
+          return false;
       if (rotateSq != from && rotateSq != to && (freeze_squares() & rotateSq))
           return false;
       Piece rotatePc = rotateSq == to ? piece_on(from) : piece_on(rotateSq);
@@ -7339,7 +7354,10 @@ bool Position::pseudo_legal(const Move m) const {
                            ? (is_promotion_move(m) ? promotion_type(m)
                                                    : promoted_piece_type(type_of(pc)))
                            : type_of(rotatePc);
-      if (promotionMove && !var->rotationDelta)
+      // The modulo below needs a positive orientation count; a non-oriented
+      // rotate type has count 0. Reject it before dividing, and before any
+      // piece_on(rotateSq) on a square outside the board.
+      if (promotionMove && (!var->rotationDelta || !is_oriented(rotateType)))
           return false;
       int targetOrient;
       if (promotionMove)
@@ -10264,6 +10282,10 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
                   put_piece(promotedPiece, bsq);
 
                   if (Eval::useNNUE) {
+                      // The original piece leaves this square before the
+                      // promoted one appears; mirror the other promotion and
+                      // morph paths so the accumulator drops the old feature.
+                      append_dirty(st, bpc, bsq, SQ_NONE);
                       append_dirty(st, promotedPiece, SQ_NONE, bsq);
                   }
 
@@ -13711,9 +13733,10 @@ PieceType Position::committed_piece_type(Move m, bool castlingRook) const {
             result = committed_piece_type(WHITE, file_of(source));
         } else if (r == max_rank()){
             result = committed_piece_type(BLACK, file_of(source));
-        } else{
-            assert(false);
         }
+        // A non-backrank source has no committed gate piece. Protocol callers
+        // can pass arbitrary (including corrupt) moves here, so this is not an
+        // engine invariant worth aborting over.
     }
     return result;
 }
