@@ -537,6 +537,7 @@ void UCI::loop(int argc, char* argv[]) {
           Options["UCI_Variant"].set_default(defaultVariant);
           std::istringstream ss("startpos");
           position(pos, ss, states);
+          banmoves.clear(); // Bans are encoded for the protocol/variant we just left
           if (is_uci_dialect(CurrentProtocol) && token != "ucicyclone")
               sync_cout << "id name " << engine_info(true)
                           << "\n" << Options
@@ -555,7 +556,11 @@ void UCI::loop(int argc, char* argv[]) {
               banmoves.push_back(UCI::to_move(pos, token));
       else if (token == "go")         go(pos, is, states, banmoves);
       else if (token == "position")   position(pos, is, states), banmoves.clear();
-      else if (token == "ucinewgame" || token == "usinewgame" || token == "uccinewgame") Search::clear();
+      else if (token == "ucinewgame" || token == "usinewgame" || token == "uccinewgame")
+      {
+          Search::clear();
+          banmoves.clear(); // A UCCI ban list belongs to the game that received it
+      }
       else if (token == "isready")    sync_cout << "readyok" << sync_endl;
       else if (token == "help")
           sync_cout << "\nStandard Protocol Commands:"

@@ -151,6 +151,12 @@ void on_variant_change(const Option &o) {
                   << sync_endl;
         // Send piece command with Betza notation
         // https://www.gnu.org/software/xboard/Betza.html
+        // A configured type can lack a PieceInfo (e.g. an unregistered custom
+        // piece), so never dereference a missing entry.
+        auto betza_of = [](PieceType pt) -> std::string {
+            auto it = pieceMap.find(pt);
+            return it != pieceMap.end() && it->second ? it->second->betza : "";
+        };
         for (PieceSet ps = v->pieceTypes; ps;)
         {
             PieceType pt = pop_lsb(ps);
@@ -185,10 +191,10 @@ void on_variant_change(const Option &o) {
                     suffix += "s";
                 suffix += "@" + std::to_string(pt == PAWN && !v->promotionZonePawnDrops && bool(v->promotionRegion[WHITE]) ? rank_of(lsb(static_cast<Bitboard>(v->promotionRegion[WHITE]))) : v->maxRank + 1);
             }
-            sync_cout << "piece " << v->pieceToChar[pt] << "& " << pieceMap.find(pt == KING ? v->kingType : pt)->second->betza << suffix << sync_endl;
+            sync_cout << "piece " << v->pieceToChar[pt] << "& " << betza_of(pt == KING ? v->kingType : pt) << suffix << sync_endl;
             PieceType promType = v->promotedPieceType[pt];
             if (promType)
-                sync_cout << "piece +" << v->pieceToChar[pt] << "& " << pieceMap.find(promType)->second->betza << sync_endl;
+                sync_cout << "piece +" << v->pieceToChar[pt] << "& " << betza_of(promType) << sync_endl;
         }
     }
     else

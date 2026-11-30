@@ -111,6 +111,26 @@ $(expect_engine_setup)
    expect eof
 EOF
 
+# UCCI banmoves are scoped to one game: a ban that changes the depth-1
+# bestmove must be gone after new/ucinewgame, even without a position command.
+run_expect "$ENGINE" > /dev/null <<EOF
+$(expect_engine_setup)
+   send "uci\n"
+   expect "uciok"
+   send "setoption name Use NNUE value false\n"
+   send "position fen k7/8/8/8/8/8/8/K1R5 w - - 0 1\n"
+   send "go depth 1\n"
+   expect -ex "bestmove a1a2"
+   send "banmoves a1a2\n"
+   send "go depth 1\n"
+   expect -ex "bestmove a1b2"
+   send "ucinewgame\n"
+   send "go depth 1\n"
+   expect -ex "bestmove a1a2"
+   send "quit\n"
+   expect eof
+EOF
+
 run_expect "$ENGINE" "${VARIANTS}" > /dev/null <<EOF
 $(expect_engine_setup 'load [lindex $argv 1]')
    send "xboard\n"

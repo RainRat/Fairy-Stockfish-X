@@ -375,4 +375,13 @@ echo "${pass_out}" | grep -q "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w
 assert_not_contains_literal "${pass_err}" "Fen is empty."
 [[ $(grep -Fc "Invalid piece character: 'g'." <<<"${pass_err}") -eq 1 ]]
 
+# Non-standard variants emit Betza strings for every configured piece. Custom
+# royal and promoted types share that path; keep the emitted lines stable.
+load_inline_variants <<'INI'
+[piece-guard-prom:shogi]
+INI
+piece_out=$(printf 'xboard\nprotover 2\noption VariantPath=%s\nvariant piece-guard-prom\nd\nquit\n' "${FSX_TMP_INI}" | uci_timeout "${ENGINE}" 2>/dev/null)
+echo "${piece_out}" | grep -Fxq 'piece K& K@9'
+echo "${piece_out}" | grep -Fxq 'piece +P& WfF'
+
 echo "xboard regression tests passed"
