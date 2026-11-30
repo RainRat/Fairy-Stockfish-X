@@ -429,6 +429,7 @@ printf '%s
 echo "parser regression tests started"
 
 bad_betza_ini=$(mktemp)
+betza_parser_ini=$(mktemp)
 bad_hopper_brace_ini=$(mktemp)
 bad_rider_range_ini=$(mktemp)
 bad_leading_range_ini=$(mktemp)
@@ -455,11 +456,30 @@ bad_extinction_overlap_ini=$(mktemp)
 royal_blast_ini=$(mktemp)
 nonking_ini=$(mktemp)
 wrapped_support_ini=$(mktemp)
-fsx_add_exit_cleanup 'rm -f "${tmp_ini}" "${bad_betza_ini}" "${bad_hopper_brace_ini}" "${bad_rider_range_ini}" "${bad_leading_range_ini}" "${bad_rank_wildcard_ini}" "${twochar_hint_ini}" "${bad_hopper_type_ini}" "${bad_hopper_numeric_ini}" "${capture_allowed_only_ini}" "${dropnomate_alias_ini}" "${bad_rider_range_val_ini}" "${bad_tuple_atom_ini}" "${bad_hook_ini}" "${unsupported_bent_rose_modifier_ini}" "${bad_ini_syntax_option_ini}" "${bad_check_counting_ini}" "${bad_hopper_minmax_ini}" "${bad_hopper_entry_ini}" "${bad_piece_value_ini}" "${unknown_option_ini}" "${bad_royal_betza_ini}" "${bad_unmatched_closer_ini}" "${bad_none_result_ini}" "${bad_extinction_overlap_ini}" "${royal_blast_ini}" "${nonking_ini}" "${wrapped_support_ini}"'
+fsx_add_exit_cleanup 'rm -f "${tmp_ini}" "${bad_betza_ini}" "${betza_parser_ini}" "${bad_hopper_brace_ini}" "${bad_rider_range_ini}" "${bad_leading_range_ini}" "${bad_rank_wildcard_ini}" "${twochar_hint_ini}" "${bad_hopper_type_ini}" "${bad_hopper_numeric_ini}" "${capture_allowed_only_ini}" "${dropnomate_alias_ini}" "${bad_rider_range_val_ini}" "${bad_tuple_atom_ini}" "${bad_hook_ini}" "${unsupported_bent_rose_modifier_ini}" "${bad_ini_syntax_option_ini}" "${bad_check_counting_ini}" "${bad_hopper_minmax_ini}" "${bad_hopper_entry_ini}" "${bad_piece_value_ini}" "${unknown_option_ini}" "${bad_royal_betza_ini}" "${bad_unmatched_closer_ini}" "${bad_none_result_ini}" "${bad_extinction_overlap_ini}" "${royal_blast_ini}" "${nonking_ini}" "${wrapped_support_ini}"'
 
 cat > "${bad_betza_ini}" <<'INI'
 [custom-piece-missing-betza:chess]
 customPiece1 = a:
+INI
+
+# Explicit initial captures are rejected (including bent sliders); implicit
+# defaults stay usable as quiet-only moves. A stray tuple closer must not widen
+# a leaper into an unlimited rider.
+cat > "${betza_parser_ini}" <<'INI'
+[initial-capture-default:chess]
+customPiece1 = a:iW
+pieceToCharTable = PNBRQ............A...Kpnbrq............a...k
+startFen = 4k3/8/8/8/8/8/8/A3K3 w - - 0 1
+
+[initial-capture-bent-o:chess]
+customPiece1 = a:ciO
+
+[initial-capture-bent-m:chess]
+customPiece1 = a:ciM
+
+[stray-tuple-closer:chess]
+customPiece1 = a:(2,1))
 INI
 
 cat > "${bad_hopper_brace_ini}" <<'INI'
@@ -789,6 +809,15 @@ assert_contains "${check_output}" "customPiece1 - Missing Betza move notation"
 
 initial_capture_output=$("${ENGINE}" check "${tmp_ini}" 2>&1 || true)
 assert_contains "${initial_capture_output}" "Initial capture Betza moves are not supported in 'ciW'"
+
+betza_output=$("${ENGINE}" check "${betza_parser_ini}" 2>&1 || true)
+# Implicit defaults are narrowed to quiet-only, matching the engine's initial-move path;
+# shipped [alterga] relies on that and is covered by check src/variants.ini and perft.
+assert_not_contains_literal "${betza_output}" "Initial capture Betza moves are not supported in 'iW'"
+assert_contains_literal "${betza_output}" "Initial capture Betza moves are not supported in 'ciO'"
+assert_contains_literal "${betza_output}" "Initial capture Betza moves are not supported in 'ciM'"
+assert_contains_literal "${betza_output}" "Invalid Betza notation in '(2,1))': unexpected ')'"
+
 assert_contains_literal "${initial_capture_output}" "connectGroup must be -1, 0, or a positive group size."
 assert_contains_literal "${initial_capture_output}" "multimoves - Derived cycle exceeds the supported int range."
 assert_contains_literal "${initial_capture_output}" "dropNoDoubledCount - Invalid negative value."

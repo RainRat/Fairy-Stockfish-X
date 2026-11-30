@@ -492,7 +492,9 @@ namespace {
           rider = atomIsRider;
           if (i + 1 < expandedBetza.size())
           {
-              if (expandedBetza[i + 1] == atomChar)
+              // Tuple repeats are consumed by the caller; a raw ')' here is a stray closer.
+              // Numeric/range suffixes after a tuple still need parsing below.
+              if (!atomIsTuple && expandedBetza[i + 1] == atomChar)
               {
                   rider = true;
                   i++;
@@ -583,13 +585,6 @@ namespace {
               p->add_rider_augment(PieceInfo::AUGMENT_DYNAMIC);
           }
 
-          if (initial && std::find(moveModalities.begin(), moveModalities.end(), MODALITY_CAPTURE) != moveModalities.end())
-          {
-              std::cerr << "Initial capture Betza moves are not supported in '" << betza
-                        << "': remove the capture modality or the initial modifier." << std::endl;
-              fail_piece();
-              return;
-          }
           if (lame && atomIsTuple)
           {
               std::cerr << "Unsupported Betza tuple modifier combination in '" << betza
@@ -624,7 +619,24 @@ namespace {
           }
           if (hasUniversalHopper && currentHopperProfile.isHopper && hopperIsCannon && !hopperBlockHasExplicitPost)
               currentHopperProfile.postMax = 255;
+          const bool initialCaptureExplicit = initial
+              && std::find(moveModalities.begin(), moveModalities.end(), MODALITY_CAPTURE) != moveModalities.end();
           ensure_default_modalities();
+          if (initial)
+          {
+              if (initialCaptureExplicit)
+              {
+                  std::cerr << "Initial capture Betza moves are not supported in '" << betza
+                            << "': remove the capture modality or the initial modifier." << std::endl;
+                  fail_piece();
+                  return;
+              }
+              // Implicit defaults include capture, but the engine never generates
+              // initial captures. Keep the declared atom usable as a quiet-only move.
+              moveModalities.erase(
+                  std::remove(moveModalities.begin(), moveModalities.end(), MODALITY_CAPTURE),
+                  moveModalities.end());
+          }
           // Define moves for each atom and modality.
           for (const auto& atom : atoms)
           {
@@ -752,7 +764,22 @@ namespace {
               fail_piece();
               return;
           }
+          const bool initialCaptureExplicit = initial
+              && std::find(moveModalities.begin(), moveModalities.end(), MODALITY_CAPTURE) != moveModalities.end();
           ensure_default_modalities();
+          if (initial)
+          {
+              if (initialCaptureExplicit)
+              {
+                  std::cerr << "Initial capture Betza moves are not supported in '" << betza
+                            << "': remove the capture modality or the initial modifier." << std::endl;
+                  fail_piece();
+                  return;
+              }
+              moveModalities.erase(
+                  std::remove(moveModalities.begin(), moveModalities.end(), MODALITY_CAPTURE),
+                  moveModalities.end());
+          }
           for (auto modality : moveModalities)
               ((*p).*flag)[initial][modality] = true;
           reset_parser_state();
@@ -925,6 +952,11 @@ namespace {
                                      && expandedBetza.compare(next, tupleText.size(), tupleText) == 0;
               i = repeatedTupleRider ? next + tupleText.size() - 1 : close;
               commit_atom(tupleAtom, repeatedTupleRider, i, ')', true);
+          }
+          else if (c == ')')
+          {
+              std::cerr << "Invalid Betza notation in '" << betza << "': unexpected ')'." << std::endl;
+              fail_piece();
           }
           // Range digits follow the atom (e.g. R2, R[3-5]). A digit anywhere
           // else is a malformed leading range: reject it instead of silently
