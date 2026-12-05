@@ -136,11 +136,197 @@ uci_timeout() {
   timeout "${UCI_TIMEOUT:-60s}" "$@"
 }
 
+fsx_uci_timeout_seconds() {
+  local raw="${UCI_TIMEOUT:-60s}"
+  case "$raw" in
+    *m) echo $(( ${raw%m} * 60 )) ;;
+    *s) echo "${raw%s}" ;;
+    *[!0-9]*) echo 60 ;;
+    *) echo "$raw" ;;
+  esac
+}
+
+fsx_uci_file_stamp() {
+  local path="$1"
+  stat -c '%Y:%s' "$path" 2>/dev/null || stat -f '%m:%z' "$path" 2>/dev/null || echo "0:0"
+}
+
+fsx_uci_worker_stop() {
+  local wdir="${1:-${FSX_UCI_WORKER_DIR:-}}"
+  [[ -n "$wdir" && -d "$wdir" ]] || return 0
+  if [[ -f "${wdir}/pid" ]]; then
+    local pid
+    pid=$(<"${wdir}/pid")
+    if [[ "$pid" =~ ^[0-9]+$ ]]; then
+      kill "$pid" 2>/dev/null || true
+    fi
+  fi
+  rm -f "${wdir}/pid" "${wdir}/key" "${wdir}/in.fifo" "${wdir}/out.fifo" "${wdir}/err.file"
+}
+
+fsx_uci_worker_cleanup() {
+  local wdir="${FSX_UCI_WORKER_DIR:-}"
+  [[ -n "$wdir" && -d "$wdir" ]] || return 0
+  fsx_uci_worker_stop "$wdir"
+  rm -rf "$wdir"
+}
+
+fsx_uci_cmds_are_stateless() {
+  local cmds="$1" line has_pos=0 seen_perft=0
+  [[ "$cmds" != *$'\r'* ]] || return 1
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line#"${line%%[![:space:]]*}"}"
+    line="${line%"${line##*[![:space:]]}"}"
+    [[ -z "$line" ]] && continue
+    # Nothing may follow go perft because perft runs asynchronously on the search thread.
+    (( seen_perft == 0 )) || return 1
+    if [[ "$line" == position\ * ]]; then
+      has_pos=1
+    elif [[ "$line" == "d" ]]; then
+      :
+    elif [[ "$line" =~ ^go[[:space:]]+perft[[:space:]]+[0-9]+$ ]]; then
+      seen_perft=1
+    elif [[ "$line" == "isready" ]]; then
+      :
+    else
+      return 1
+    fi
+  done <<< "$cmds"
+  (( has_pos == 1 ))
+}
+
+fsx_uci_filter_stderr() {
+  if [[ "${FSX_SHOW_VARIANT_LOAD_SUMMARIES:-0}" == 1 \
+      || "${FSX_QUIET_VARIANT_LOAD_SUMMARIES:-0}" != 1 ]]; then
+    cat >&2
+  else
+    sed \
+      -e '/^\[[0-9][0-9]*\] variants skipped because of board size limits/d' \
+      -e '/^\[[0-9][0-9]*\] variant templates not found or skipped because of board size limits/d' >&2
+  fi
+}
+
+fsx_uci_run_persistent() {
+  local engine="$1"
+  local variant_path="$2"
+  local variant="$3"
+  local cmds="$4"
+  local wdir="${FSX_UCI_WORKER_DIR}"
+  local desired_key timeout_secs rc=0
+  desired_key="${engine}|$(fsx_uci_file_stamp "$engine")|${variant_path}|$(fsx_uci_file_stamp "$variant_path")"
+  timeout_secs=$(fsx_uci_timeout_seconds)
+
+  (
+    exec 9>"${wdir}/worker.lock"
+    flock 9
+
+    local alive=0 cur_pid="" cur_key=""
+    if [[ -f "${wdir}/pid" && -f "${wdir}/key" && -p "${wdir}/in.fifo" && -p "${wdir}/out.fifo" ]]; then
+      cur_pid=$(<"${wdir}/pid")
+      cur_key=$(<"${wdir}/key")
+      if [[ "$cur_key" == "$desired_key" && "$cur_pid" =~ ^[0-9]+$ ]] && kill -0 "$cur_pid" 2>/dev/null; then
+        alive=1
+      fi
+    fi
+
+    if (( ! alive )); then
+      fsx_uci_worker_stop "$wdir"
+      mkfifo "${wdir}/in.fifo" "${wdir}/out.fifo"
+      : > "${wdir}/err.file"
+      (
+        exec 3<>"${wdir}/in.fifo" 4<>"${wdir}/out.fifo"
+        exec "$engine" <&3 >&4 3>&- 4>&- 9>&- 2>"${wdir}/err.file"
+      ) </dev/null >/dev/null 2>&1 &
+      cur_pid=$!
+      printf '%s\n' "$cur_pid" > "${wdir}/pid"
+      printf '%s\n' "$desired_key" > "${wdir}/key"
+
+      printf 'uci\nsetoption name VariantPath value %s\nisready\n' "$variant_path" > "${wdir}/in.fifo"
+      local init_line init_ok=0
+      while IFS= read -t "$timeout_secs" -r init_line; do
+        if [[ "$init_line" == "readyok" ]]; then
+          init_ok=1
+          break
+        fi
+      done < "${wdir}/out.fifo"
+      if (( ! init_ok )); then
+        fsx_uci_worker_stop "$wdir"
+        exit 124
+      fi
+    fi
+
+    local err_before=0 err_after=0 needs_perft=0
+    err_before=$(wc -c < "${wdir}/err.file")
+    if grep -Eq '^[[:space:]]*go[[:space:]]+perft[[:space:]]+[0-9]+[[:space:]]*$' <<< "$cmds"; then
+      needs_perft=1
+    fi
+
+    printf 'setoption name UCI_Variant value %s\n%s\nisready\n' "$variant" "$cmds" > "${wdir}/in.fifo"
+
+    local line got_ready=0 got_perft=0
+    while IFS= read -t "$timeout_secs" -r line; do
+      if [[ "$line" == "readyok" ]]; then
+        got_ready=1
+        if (( ! needs_perft || got_perft )); then
+          break
+        fi
+        continue
+      fi
+      printf '%s\n' "$line"
+      if (( needs_perft )) && [[ "$line" == "Nodes searched: "* ]]; then
+        got_perft=1
+        if (( got_ready )); then
+          break
+        fi
+      fi
+    done < "${wdir}/out.fifo"
+
+    err_after=$(wc -c < "${wdir}/err.file")
+    if (( err_after > err_before )); then
+      tail -c "+$((err_before + 1))" "${wdir}/err.file" | fsx_uci_filter_stderr
+    fi
+
+    if (( ! got_ready || (needs_perft && ! got_perft) )); then
+      fsx_uci_worker_stop "$wdir"
+      exit 124
+    fi
+  ) || rc=$?
+  return "$rc"
+}
+
 run_uci() {
   local engine="$1"
   local variant_path="$2"
   local variant="$3"
   shift 3
+
+  if [[ "${FSX_UCI_PERSISTENT:-1}" == 1 \
+      && -n "${FSX_UCI_WORKER_DIR:-}" && -d "${FSX_UCI_WORKER_DIR}" \
+      && "${FSX_SHOW_VARIANT_LOAD_SUMMARIES:-0}" != 1 \
+      && -n "$variant" && -f "$variant_path" ]] \
+      && command -v flock >/dev/null 2>&1; then
+    local cmds
+    cmds=$(cat)
+    if fsx_uci_cmds_are_stateless "$cmds"; then
+      fsx_uci_run_persistent "$engine" "$variant_path" "$variant" "$cmds"
+      return $?
+    fi
+    {
+      printf 'uci\n'
+      printf 'setoption name VariantPath value %s\n' "$variant_path"
+      printf 'setoption name UCI_Variant value %s\n' "$variant"
+      printf '%s\n' "$cmds"
+      printf 'quit\n'
+    } | if [[ "${FSX_SHOW_VARIANT_LOAD_SUMMARIES:-0}" == 1 \
+            || "${FSX_QUIET_VARIANT_LOAD_SUMMARIES:-0}" != 1 ]]; then
+      uci_timeout "$engine"
+    else
+      uci_timeout "$engine" 2> >(sed \
+        -e '/^\[[0-9][0-9]*\] variants skipped because of board size limits/d' \
+        -e '/^\[[0-9][0-9]*\] variant templates not found or skipped because of board size limits/d' >&2)
+    fi
+    return $?
+  fi
 
   {
     printf 'uci\n'
@@ -172,22 +358,55 @@ run_cmds() {
 
 declare -A FSX_VARIANT_CATALOG_LOADED=()
 declare -A FSX_VARIANT_CATALOG_OUTPUT=()
+declare -A FSX_VARIANT_CATALOG_NAMES=()
+
+fsx_variant_catalog_ensure() {
+  local engine="$1"
+  local variant_path="${2:-${VARIANTS}}"
+  local cache_key="${engine}"$'\x1f'"${variant_path}"
+
+  if [[ -z "${FSX_VARIANT_CATALOG_LOADED["$cache_key"]:-}" ]]; then
+    local disk_file="" cat_out=""
+    if [[ -n "${FSX_UCI_CACHE_DIR:-}" && -d "${FSX_UCI_CACHE_DIR}" && -f "$variant_path" ]]; then
+      local stamp
+      stamp=$(printf '%s|%s|%s|%s' "$engine" "$(fsx_uci_file_stamp "$engine")" \
+        "$variant_path" "$(fsx_uci_file_stamp "$variant_path")" | cksum | awk '{print $1 "-" $2}')
+      disk_file="${FSX_UCI_CACHE_DIR}/catalog-${stamp}.txt"
+    fi
+
+    if [[ -n "$disk_file" && -f "$disk_file" ]]; then
+      cat_out=$(<"$disk_file")
+    else
+      cat_out=$( {
+        printf 'uci\n'
+        printf 'setoption name VariantPath value %s\n' "$variant_path"
+        printf 'uci\n'
+        printf 'quit\n'
+      } | uci_timeout "$engine" 2>&1 )
+      if [[ -n "$disk_file" ]]; then
+        local tmp_file="${disk_file}.tmp.$$"
+        printf '%s' "$cat_out" > "$tmp_file" && mv -f "$tmp_file" "$disk_file" || rm -f "$tmp_file"
+      fi
+    fi
+
+    FSX_VARIANT_CATALOG_OUTPUT["$cache_key"]="$cat_out"
+    FSX_VARIANT_CATALOG_NAMES["$cache_key"]=" $(awk '
+      $1 == "option" {
+        for (i = 1; i < NF; ++i)
+          if ($i == "var")
+            printf "%s ", $(i + 1)
+      }
+    ' <<<"$cat_out")"
+    FSX_VARIANT_CATALOG_LOADED["$cache_key"]=1
+  fi
+}
 
 fsx_variant_catalog() {
   local engine="$1"
   local variant_path="${2:-${VARIANTS}}"
   local cache_key="${engine}"$'\x1f'"${variant_path}"
 
-  if [[ -z "${FSX_VARIANT_CATALOG_LOADED["$cache_key"]:-}" ]]; then
-    FSX_VARIANT_CATALOG_OUTPUT["$cache_key"]=$( {
-      printf 'uci\n'
-      printf 'setoption name VariantPath value %s\n' "$variant_path"
-      printf 'uci\n'
-      printf 'quit\n'
-    } | uci_timeout "$engine" 2>&1 )
-    FSX_VARIANT_CATALOG_LOADED["$cache_key"]=1
-  fi
-
+  fsx_variant_catalog_ensure "$engine" "$variant_path"
   printf '%s' "${FSX_VARIANT_CATALOG_OUTPUT["$cache_key"]}"
 }
 
@@ -197,30 +416,24 @@ fsx_variant_listed_in_catalog() {
   local engine="$1"
   local variant="$2"
   local variant_path="${3:-${VARIANTS}}"
-  local catalog
+  local cache_key="${engine}"$'\x1f'"${variant_path}"
 
-  catalog=$(fsx_variant_catalog "$engine" "$variant_path")
-  awk -v target="$variant" '
-    $1 == "option" {
-      for (i = 1; i < NF; ++i)
-        if ($i == "var" && $(i + 1) == target)
-          found = 1
-    }
-    END { exit !found }
-  ' <<<"$catalog"
+  fsx_variant_catalog_ensure "$engine" "$variant_path"
+  [[ "${FSX_VARIANT_CATALOG_NAMES["$cache_key"]}" == *" ${variant} "* ]]
 }
 
 probe_variant_available() {
   local engine="$1"
   local variant="$2"
   local variant_path="${3:-${VARIANTS}}"
-  local out status=1
+  local out status=1 cache_key="${engine}"$'\x1f'"${variant_path}"
 
   fsx_variant_load_metadata "$variant_path"
   local metadata_key="${variant_path}::${variant}"
   if [[ -n "${FSX_VARIANT_PARENT["$metadata_key"]+declared}" ]]; then
-    out=$(fsx_variant_catalog "$engine" "$variant_path")
-    if fsx_variant_listed_in_catalog "$engine" "$variant" "$variant_path"; then
+    fsx_variant_catalog_ensure "$engine" "$variant_path"
+    out="${FSX_VARIANT_CATALOG_OUTPUT["$cache_key"]}"
+    if [[ "${FSX_VARIANT_CATALOG_NAMES["$cache_key"]}" == *" ${variant} "* ]]; then
       status=0
     fi
   else
@@ -256,39 +469,49 @@ fsx_file_index() {
 
 fsx_variant_load_metadata() {
   local variant_path="$1"
-  local current_variant=""
-  local current_parent=""
-  local line section
+  local kind v val
 
   if [[ -n "${FSX_VARIANT_META_LOADED["$variant_path"]:-}" ]]; then
     return
   fi
 
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    case "$line" in
-      \[*\])
-        section="${line#[}"
-        section="${section%]}"
-        current_variant="${section%%:*}"
-        current_parent=""
-        if [[ "$section" == *:* ]]; then
-          current_parent="${section#*:}"
-          [[ "$current_parent" == "$current_variant" ]] && current_parent=""
-        fi
-        FSX_VARIANT_PARENT["${variant_path}::${current_variant}"]="${current_parent}"
-        ;;
-      maxFile\ =\ *)
-        if [[ -n "$current_variant" ]]; then
-          FSX_VARIANT_MAX_FILE["${variant_path}::${current_variant}"]="$(fsx_file_index "${line#maxFile = }")"
-        fi
-        ;;
-      maxRank\ =\ *)
-        if [[ -n "$current_variant" ]]; then
-          FSX_VARIANT_MAX_RANK["${variant_path}::${current_variant}"]="$((10#${line#maxRank = } - 1))"
-        fi
-        ;;
+  while IFS=$'\t' read -r kind v val; do
+    case "$kind" in
+      P) FSX_VARIANT_PARENT["${variant_path}::${v}"]="$val" ;;
+      F) FSX_VARIANT_MAX_FILE["${variant_path}::${v}"]="$val" ;;
+      R) FSX_VARIANT_MAX_RANK["${variant_path}::${v}"]="$val" ;;
     esac
-  done < "$variant_path"
+  done < <(awk '
+    /^\[.*\]$/ {
+      sec = substr($0, 2, length($0) - 2)
+      colon = index(sec, ":")
+      if (colon > 0) {
+        cur = substr(sec, 1, colon - 1)
+        par = substr(sec, colon + 1)
+        if (par == cur) par = ""
+      } else {
+        cur = sec
+        par = ""
+      }
+      printf "P\t%s\t%s\n", cur, par
+      next
+    }
+    cur != "" && /^maxFile = / {
+      val = substr($0, 11)
+      if (val ~ /^[0-9]+$/) {
+        idx = int(val) - 1
+      } else {
+        idx = index("abcdefghijklmnopqrstuvwxyz", tolower(substr(val, 1, 1))) - 1
+      }
+      printf "F\t%s\t%d\n", cur, idx
+      next
+    }
+    cur != "" && /^maxRank = / {
+      val = substr($0, 11)
+      printf "R\t%s\t%d\n", cur, int(val) - 1
+      next
+    }
+  ' "$variant_path")
 
   FSX_VARIANT_META_LOADED["$variant_path"]=1
 }
@@ -385,14 +608,15 @@ fsx_expected_board_limits() {
 #   suite board (or blocked by a template that the expected board cannot
 #   provide either); skipping is legitimate.
 # - missing: absent for non-size reasons; always a regression.
-fsx_variant_board_status() {
-  local engine="$1"
-  local variant="$2"
-  local variant_path="${3:-${VARIANTS}}"
+fsx_variant_board_status_into() {
+  local out_var="$1"
+  local engine="$2"
+  local variant="$3"
+  local variant_path="${4:-${VARIANTS}}"
   local variant_file variant_rank build_file build_rank expected_file expected_rank
 
   if probe_variant_available "$engine" "$variant" "$variant_path"; then
-    echo "available"
+    printf -v "$out_var" '%s' "available"
     return 0
   fi
 
@@ -406,14 +630,20 @@ fsx_variant_board_status() {
     read -r expected_file expected_rank < <(fsx_expected_board_limits "$engine")
     if [[ $variant_file -le $expected_file && $variant_rank -le $expected_rank ]] \
         && ! fsx_variant_template_blocked_same_board "$variant" "$variant_path" "$build_file" "$build_rank" "$expected_file" "$expected_rank"; then
-      echo "in-scope-missing"
+      printf -v "$out_var" '%s' "in-scope-missing"
     else
-      echo "out-of-scope"
+      printf -v "$out_var" '%s' "out-of-scope"
     fi
     return 0
   fi
 
-  echo "missing"
+  printf -v "$out_var" '%s' "missing"
+}
+
+fsx_variant_board_status() {
+  local _status
+  fsx_variant_board_status_into _status "$@"
+  echo "$_status"
 }
 
 # True when the variant is blocked by a size-skipped template that the
@@ -570,8 +800,10 @@ variant_available() {
   local engine="$1"
   local variant="$2"
   local variant_path="${3:-${VARIANTS}}"
+  local _status
 
-  fsx_enforce_board_status "$(fsx_variant_board_status "$engine" "$variant" "$variant_path")" "$engine" "$variant" "$variant_path"
+  fsx_variant_board_status_into _status "$engine" "$variant" "$variant_path"
+  fsx_enforce_board_status "$_status" "$engine" "$variant" "$variant_path"
 }
 
 cleanup_tmp_ini() {

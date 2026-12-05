@@ -18,4 +18,5 @@ mkdir -p "${BUILD_DIR}"
 exec 9>"${BUILD_DIR}/engine-rules.lock"
 flock 9
 fsx_harness_build "${ROOT_DIR}/tests/native/engine-rules.cpp" "${BUILD_DIR}/engine-rules" "engine rules"
+flock -s 9
 "${BUILD_DIR}/engine-rules" "${VARIANTS}" "$@"

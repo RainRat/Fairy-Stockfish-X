@@ -110,11 +110,8 @@ for bits in 128 256 512; do
   FSX_HARNESS_OBJ_FILES=("${fixture}/src/harness.o")
   : >"${HARNESS_CXX_LOG}"
   fsx_harness_build "${fixture}/src/harness.cpp" "${fixture}/probe-$bits" "LTO profile $bits"
-  if (( bits >= 256 )); then
-    ! grep -q -- '-flto' "${HARNESS_CXX_LOG}"
-  else
-    grep -q -- '-flto' "${HARNESS_CXX_LOG}"
-  fi
+  has_build_arg lto=no
+  ! grep -q -- '-flto' "${HARNESS_CXX_LOG}"
 done
 
 echo 'harness build profile mapping passed'

@@ -12,6 +12,8 @@ FSX_CASES_EXECUTED=0
 FSX_CASES_SKIPPED=0
 FSX_CASES_FAILED=0
 FSX_PARTIAL_SKIPS=0
+FSX_PENDING_PIDS=()
+FSX_PENDING_META=()
 export ROOT_DIR="${SUITE_ROOT}" ENGINE VARIANTS VARIANT_PATH="${VARIANTS}"
 cd "${SUITE_ROOT}"
 source "${SUITE_ROOT}/tests/lib/uci.sh"
@@ -25,12 +27,47 @@ fi
 fsx_suite_summary() {
     local status=$?
     trap - EXIT
+    if (( ${#FSX_PENDING_PIDS[@]} > 0 )); then
+        local pid
+        for pid in "${FSX_PENDING_PIDS[@]}"; do
+            wait "${pid}" 2>/dev/null || true
+        done
+    fi
     printf 'FSX_TEST_SUMMARY\t1\t%s\trequired=%d\texecuted=%d\tskipped=%d\tpartial_skipped=%d\tfailed=%d\n' \
         "${SUITE_NAME}" "${FSX_CASES_REQUIRED}" "${FSX_CASES_EXECUTED}" \
         "${FSX_CASES_SKIPPED}" "${FSX_PARTIAL_SKIPS}" "${FSX_CASES_FAILED}"
     exit "${status}"
 }
 trap fsx_suite_summary EXIT
+
+fsx_wait_pending_cases() {
+    (( ${#FSX_PENDING_PIDS[@]} > 0 )) || return 0
+    local i pid meta_file status=0
+    local c_req c_exec c_skip c_partial c_fail
+    for i in "${!FSX_PENDING_PIDS[@]}"; do
+        pid="${FSX_PENDING_PIDS[$i]}"
+        meta_file="${FSX_PENDING_META[$i]}"
+        wait "${pid}" 2>/dev/null || true
+        if [[ -f "${meta_file}.counts" ]]; then
+            read -r c_req c_exec c_skip c_partial c_fail < "${meta_file}.counts"
+            FSX_CASES_REQUIRED=$((FSX_CASES_REQUIRED + c_req))
+            FSX_CASES_EXECUTED=$((FSX_CASES_EXECUTED + c_exec))
+            FSX_CASES_SKIPPED=$((FSX_CASES_SKIPPED + c_skip))
+            FSX_PARTIAL_SKIPS=$((FSX_PARTIAL_SKIPS + c_partial))
+            FSX_CASES_FAILED=$((FSX_CASES_FAILED + c_fail))
+            (( c_fail == 0 )) || status=1
+        else
+            FSX_CASES_REQUIRED=$((FSX_CASES_REQUIRED + 1))
+            FSX_CASES_FAILED=$((FSX_CASES_FAILED + 1))
+            status=1
+        fi
+        [[ -f "${meta_file}.out" ]] && cat "${meta_file}.out"
+        [[ -f "${meta_file}.err" ]] && cat "${meta_file}.err" >&2
+    done
+    FSX_PENDING_PIDS=()
+    FSX_PENDING_META=()
+    return "${status}"
+}
 
 fsx_case_event() {
     local name="$1" result="$2" duration="$3" requirement="$4" reason="${5:-}"
@@ -52,20 +89,113 @@ suite_case() {
     if [[ "${FSX_CASE_OPTIONAL:-0}" == always ]] \
         || [[ "${FSX_CASE_OPTIONAL:-0}" == small && "${FSX_ALLOW_SMALL_BOARD:-0}" == 1 ]]; then
         requirement=optional
-    else
+    fi
+
+    if [[ "${VERBOSE:-0}" != 1 && -z "${FSX_CASE_FILTER:-}" \
+        && -n "${FSX_JOB_SEM:-}" && -p "${FSX_JOB_SEM}" ]]; then
+        log_dir="${FSX_CASE_LOG_ROOT}/${SUITE_NAME}"
+        local meta_dir="${log_dir}/.meta"
+        local safe_name="${name//\//_}"
+        local meta_base="${meta_dir}/${safe_name}.${#FSX_PENDING_PIDS[@]}"
+        log="${log_dir}/${safe_name}.log"
+        mkdir -p "${meta_dir}"
+        IFS= read -r -n 1 _ < "${FSX_JOB_SEM}"
+        (
+            set +e
+            local worker_dir=""
+            if [[ "${FSX_UCI_PERSISTENT:-1}" == 1 ]]; then
+                worker_dir=$(mktemp -d "${meta_dir}/uci-worker-XXXXXX")
+                export FSX_UCI_WORKER_DIR="${worker_dir}"
+            fi
+            cleanup_slot() {
+                if [[ -n "${worker_dir}" && -d "${worker_dir}" ]]; then
+                    fsx_uci_worker_stop "${worker_dir}"
+                    rm -rf "${worker_dir}"
+                fi
+                printf 'x' > "${FSX_JOB_SEM}"
+            }
+            trap cleanup_slot EXIT
+            local c_start=$SECONDS c_dur c_status=0 c_req=0 c_exec=0 c_skip=0 c_partial=0 c_fail=0
+            local c_reason="" c_was_skip=0
+            [[ "${requirement}" == required ]] && c_req=1
+            timeout "${timeout_value}" "$@" >"${log}" 2>&1 8>&- || c_status=$?
+            c_dur=$((SECONDS - c_start))
+            if (( c_status == 0 )); then
+                c_exec=1
+                {
+                    fsx_case_event "${name}" pass "${c_dur}" "${requirement}"
+                    while IFS= read -r c_reason; do
+                        [[ -n "${c_reason}" ]] || continue
+                        ((c_partial += 1))
+                        fsx_case_event "${name}" partial-skip "${c_dur}" "${requirement}" "${c_reason}"
+                    done < <(sed -n 's/^FSX_TEST_PARTIAL_SKIP: //p' "${log}")
+                    echo "ok: ${SUITE_NAME}/${name} (${c_dur}s)"
+                } > "${meta_base}.out"
+            elif (( c_status == 77 )); then
+                c_reason=$(sed -n 's/^FSX_TEST_SKIP: //p' "${log}" | sed -n '1p')
+                c_skip=1
+                if [[ "${requirement}" == optional && -n "${c_reason}" ]]; then
+                    {
+                        fsx_case_event "${name}" skip "${c_dur}" "${requirement}" "${c_reason}"
+                        echo "skip: ${SUITE_NAME}/${name} (${c_reason})"
+                    } > "${meta_base}.out"
+                else
+                    c_was_skip=1
+                    c_fail=1
+                    c_reason="unexpected skip${c_reason:+: ${c_reason}}"
+                    {
+                        cat "${log}"
+                        fsx_case_event "${name}" fail "${c_dur}" "${requirement}" "${c_reason}"
+                    } > "${meta_base}.out"
+                    {
+                        echo "FAILED: ${SUITE_NAME}/${name} (${c_dur}s)"
+                        printf 'rerun: tests/run.sh case %q %q %q %q\n' \
+                            "${SUITE_NAME}" "${name}" "${ENGINE}" "${VARIANTS}"
+                    } > "${meta_base}.err"
+                fi
+            else
+                c_exec=1
+                c_fail=1
+                {
+                    cat "${log}"
+                    fsx_case_event "${name}" fail "${c_dur}" "${requirement}" "${c_reason:-exit ${c_status}}"
+                } > "${meta_base}.out"
+                {
+                    echo "FAILED: ${SUITE_NAME}/${name} (${c_dur}s)"
+                    printf 'rerun: tests/run.sh case %q %q %q %q\n' \
+                        "${SUITE_NAME}" "${name}" "${ENGINE}" "${VARIANTS}"
+                } > "${meta_base}.err"
+            fi
+            printf '%d %d %d %d %d\n' "${c_req}" "${c_exec}" "${c_skip}" "${c_partial}" "${c_fail}" > "${meta_base}.counts"
+        ) &
+        FSX_PENDING_PIDS+=("$!")
+        FSX_PENDING_META+=("${meta_base}")
+        return 0
+    fi
+
+    if [[ "${requirement}" == required ]]; then
         ((FSX_CASES_REQUIRED += 1))
+    fi
+    local seq_worker_dir=""
+    if [[ "${FSX_UCI_PERSISTENT:-1}" == 1 && -z "${FSX_UCI_WORKER_DIR:-}" ]]; then
+        mkdir -p "${SUITE_ROOT}/.local/build/test-run"
+        seq_worker_dir=$(mktemp -d "${SUITE_ROOT}/.local/build/test-run/uci-worker-XXXXXX")
     fi
     if [[ "${VERBOSE:-0}" == 1 ]]; then
         echo "== ${SUITE_NAME}/${name} =="
         mkdir -p "${SUITE_ROOT}/.local/build/test-run"
         log=$(mktemp "${SUITE_ROOT}/.local/build/test-run/verbose-case-XXXXXX")
-        timeout "${timeout_value}" "$@" >"${log}" 2>&1 || status=$?
+        FSX_UCI_WORKER_DIR="${seq_worker_dir:-${FSX_UCI_WORKER_DIR:-}}" timeout "${timeout_value}" "$@" >"${log}" 2>&1 || status=$?
         cat "${log}"
     else
         log_dir="${FSX_CASE_LOG_ROOT}/${SUITE_NAME}"
         log="${log_dir}/${name//\//_}.log"
         mkdir -p "${log_dir}"
-        timeout "${timeout_value}" "$@" >"${log}" 2>&1 || status=$?
+        FSX_UCI_WORKER_DIR="${seq_worker_dir:-${FSX_UCI_WORKER_DIR:-}}" timeout "${timeout_value}" "$@" >"${log}" 2>&1 || status=$?
+    fi
+    if [[ -n "${seq_worker_dir}" && -d "${seq_worker_dir}" ]]; then
+        fsx_uci_worker_stop "${seq_worker_dir}"
+        rm -rf "${seq_worker_dir}"
     fi
     duration=$((SECONDS - start))
     if (( status == 0 )); then
@@ -325,6 +455,8 @@ case "${SUITE_NAME}" in
     spells) run_spells ;;
     *) echo "unknown suite: ${SUITE_NAME}" >&2; exit 2 ;;
 esac
+
+fsx_wait_pending_cases
 
 if [[ -n "${FSX_CASE_FILTER:-}" && "${FSX_CASE_MATCHED}" != 1 ]]; then
     echo "unknown suite case: ${SUITE_NAME}/${FSX_CASE_FILTER}" >&2

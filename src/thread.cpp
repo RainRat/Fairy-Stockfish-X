@@ -226,8 +226,14 @@ void ThreadPool::invalidate_accumulators() {
 
   if (setupStates)
       clear(*setupStates);
-  if (setupStateSource)
-      clear(*setupStateSource);
+  if (setupStateOwner && *setupStateOwner)
+  {
+      if (setupStateOwner->get() != setupStateSource)
+          setupStateSource = nullptr;
+      clear(**setupStateOwner);
+  }
+  else
+      setupStateSource = nullptr;
 
   for (Thread* th : *this)
       th->rootState.accumulator.computed[WHITE] = th->rootState.accumulator.computed[BLACK] = false;

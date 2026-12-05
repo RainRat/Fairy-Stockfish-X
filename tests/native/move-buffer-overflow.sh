@@ -18,4 +18,5 @@ flock 9
 fsx_harness_build "${ROOT_DIR}/tests/native/move-buffer-overflow.cpp" \
     "${BUILD_DIR}/move-buffer-overflow" "move-buffer-overflow" \
     "${BUILD_DIR}/move-buffer-overflow.sig"
+flock -s 9
 "${BUILD_DIR}/move-buffer-overflow" "${VARIANTS}"

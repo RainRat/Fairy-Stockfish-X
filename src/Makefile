@@ -98,6 +98,7 @@ largeboards = no
 verylargeboards = no
 precomputedmagics = yes
 nnue = no
+lto = yes
 load_net = $(if $(filter $(nnue),yes),net)
 
 ifeq ($(MAKELEVEL),0)
@@ -599,6 +600,7 @@ endif
 ### 3.8 Link Time Optimization
 ### This is a mix of compile and link time options because the lto link phase
 ### needs access to the optimization flags.
+ifeq ($(lto),yes)
 ifeq ($(optimize),yes)
 ifeq ($(debug), no)
 	ifeq ($(comp),clang)
@@ -637,6 +639,7 @@ ifeq ($(debug), no)
 	endif
 	endif
 	endif
+endif
 endif
 endif
 

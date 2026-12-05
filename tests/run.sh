@@ -30,8 +30,8 @@ declare -A SUITE_FAMILY=(
   [variants-smoke]=large [search-evaluation]=large [spells]=large
 )
 declare -A SUITE_PREREQS=(
-  [config]=engine,python [movement]=engine,objects [royal-legality]=engine,objects
-  [captures-effects]=engine,objects,expect [promotion-drops]=engine [state-transitions]=engine,objects
+  [config]=engine,python,objects [movement]=engine,objects [royal-legality]=engine,objects
+  [captures-effects]=engine,objects,expect [promotion-drops]=engine,objects [state-transitions]=engine,objects
   [notation-protocol]=engine,expect [variants-smoke]=engine,objects [search-evaluation]=engine,expect
   [spells]=engine,objects
 )
@@ -355,6 +355,8 @@ run_fast_parallel() {
         local log_dir
         log_dir=$(mktemp -d "${RUN_DIR}/verbose-XXXXXX")
         export FSX_CASE_LOG_ROOT="${log_dir}/cases"
+        export FSX_UCI_CACHE_DIR="${log_dir}/uci-cache"
+        mkdir -p "${FSX_UCI_CACHE_DIR}"
         if ! run_suite_list "$engine" "$variants" "$log_dir"; then
             summarize_suite_logs "$log_dir" "$profile"
             echo "${profile} profile failed; logs: ${log_dir}" >&2
@@ -368,25 +370,29 @@ run_fast_parallel() {
     local log_dir
     log_dir=$(mktemp -d "${RUN_DIR}/fast-XXXXXX")
     export FSX_CASE_LOG_ROOT="${log_dir}/cases"
-    # Config runs Python and many engine processes; avoid competing suites.
-    if [[ " ${SUITES_TO_RUN[*]} " == *" config "* ]]; then
-        if ! run_one config "$engine" "$variants" "$log_dir"; then
-            summarize_suite_logs "$log_dir" "$profile"
-            echo "${profile} profile failed; logs: ${log_dir}" >&2
-            return 1
-        fi
-    fi
+    export FSX_UCI_CACHE_DIR="${log_dir}/uci-cache"
+    mkdir -p "${FSX_UCI_CACHE_DIR}"
+
+    local sem_path="${log_dir}/job.sem"
+    local slots="${JOBS:-$(nproc 2>/dev/null || echo 2)}"
+    (( slots < 1 )) && slots=1
+    mkfifo "$sem_path"
+    exec 8<>"$sem_path"
+    printf '%*s' "$slots" '' | tr ' ' 'x' >&8
+    export FSX_JOB_SEM="$sem_path"
+
     declare -A pids=()
     for suite in "${SUITES_TO_RUN[@]}"; do
-        [[ "$suite" == config ]] && continue
         run_one "$suite" "$engine" "$variants" "$log_dir" &
         pids[$suite]=$!
     done
     for suite in "${SUITES_TO_RUN[@]}"; do
-        [[ "$suite" == config ]] && continue
         pid=${pids[$suite]}
         if ! wait "$pid"; then status=1; fi
     done
+    exec 8>&-
+    rm -f "$sem_path"
+    unset FSX_JOB_SEM
     summarize_suite_logs "$log_dir" "$profile"
     if (( status != 0 )); then
         echo "${profile} profile failed; logs: ${log_dir}" >&2
@@ -455,7 +461,21 @@ case "$command" in
             mkdir -p "$RUN_DIR"
             suite_log_dir=$(mktemp -d "${RUN_DIR}/suite-XXXXXX")
             export FSX_CASE_LOG_ROOT="${suite_log_dir}/cases"
-            run_suite_list "$engine" "$VARIANTS" "$suite_log_dir"
+            export FSX_UCI_CACHE_DIR="${suite_log_dir}/uci-cache"
+            mkdir -p "${FSX_UCI_CACHE_DIR}"
+            sem_path="${suite_log_dir}/job.sem"
+            slots="${JOBS:-$(nproc 2>/dev/null || echo 2)}"
+            (( slots < 1 )) && slots=1
+            mkfifo "$sem_path"
+            exec 8<>"$sem_path"
+            printf '%*s' "$slots" '' | tr ' ' 'x' >&8
+            export FSX_JOB_SEM="$sem_path"
+            rc=0
+            run_suite_list "$engine" "$VARIANTS" "$suite_log_dir" || rc=$?
+            exec 8>&-
+            rm -f "$sem_path"
+            unset FSX_JOB_SEM
+            exit "$rc"
         fi
         ;;
     case)

@@ -18,4 +18,5 @@ flock 9
 fsx_harness_build "${ROOT_DIR}/tests/native/ffishdll-result.cpp" \
     "${BUILD_DIR}/ffishdll-result" "DLL result API" \
     "${BUILD_DIR}/ffishdll-result.sig" "${ROOT_DIR}/src/ffishdll.cpp"
+flock -s 9
 "${BUILD_DIR}/ffishdll-result"

@@ -21,7 +21,9 @@ run_cmds() {
 
 variant_available() {
   local v="$1"
-  fsx_enforce_board_status "$(fsx_variant_board_status "$ENGINE" "$v" "$VARIANT_PATH")" "$ENGINE" "$v" "$VARIANT_PATH"
+  local _status
+  fsx_variant_board_status_into _status "$ENGINE" "$v" "$VARIANT_PATH"
+  fsx_enforce_board_status "$_status" "$ENGINE" "$v" "$VARIANT_PATH"
 }
 
 echo "new variants smoke testing started"

@@ -121,10 +121,10 @@ fsx_harness_init() {
   [[ "$bits" != 128 ]] || FSX_HARNESS_CXX_DEFS+=(-DPRECOMPUTED_MAGICS)
   if [[ "$FSX_HARNESS_KNOWN_ENGINE_CONFIG" == true ]]; then
     case "$family" in
-      large) FSX_HARNESS_BUILD_ARGS=("ARCH=$arch" largeboards=yes "nnue=$nnue" "EXE=$FSX_HARNESS_BUILD_EXE") ;;
-      very-large) FSX_HARNESS_BUILD_ARGS=("ARCH=$arch" verylargeboards=yes "nnue=$nnue" "EXE=$FSX_HARNESS_BUILD_EXE") ;;
-      huge) FSX_HARNESS_BUILD_ARGS=("ARCH=$arch" hugeboards=yes "nnue=$nnue" "EXE=$FSX_HARNESS_BUILD_EXE") ;;
-      *) FSX_HARNESS_BUILD_ARGS=("ARCH=$arch" largeboards=no "nnue=$nnue" "EXE=$FSX_HARNESS_BUILD_EXE") ;;
+      large) FSX_HARNESS_BUILD_ARGS=("ARCH=$arch" largeboards=yes "nnue=$nnue" lto=no "EXE=$FSX_HARNESS_BUILD_EXE") ;;
+      very-large) FSX_HARNESS_BUILD_ARGS=("ARCH=$arch" verylargeboards=yes "nnue=$nnue" lto=no "EXE=$FSX_HARNESS_BUILD_EXE") ;;
+      huge) FSX_HARNESS_BUILD_ARGS=("ARCH=$arch" hugeboards=yes "nnue=$nnue" lto=no "EXE=$FSX_HARNESS_BUILD_EXE") ;;
+      *) FSX_HARNESS_BUILD_ARGS=("ARCH=$arch" largeboards=no "nnue=$nnue" lto=no "EXE=$FSX_HARNESS_BUILD_EXE") ;;
     esac
     [[ -z "$debug" ]] || FSX_HARNESS_BUILD_ARGS+=("debug=$debug")
     [[ -z "$optimize" ]] || FSX_HARNESS_BUILD_ARGS+=("optimize=$optimize")
@@ -256,6 +256,7 @@ fsx_harness_build() {
   local extra_cxxflags=()
   local lto_flag=-flto
   (( FSX_HARNESS_BOARD_BITS >= 256 )) && lto_flag=""
+  [[ "$FSX_HARNESS_KNOWN_ENGINE_CONFIG" == true ]] && lto_flag=""
 
   read -r -a extra_cxxflags <<<"${CXXFLAGS:-}"
 
