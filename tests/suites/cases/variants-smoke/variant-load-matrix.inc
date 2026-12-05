@@ -758,7 +758,7 @@ if variant_available "allqueenschess"; then
 out=$(run_cmds "setoption name UCI_Variant value allqueenschess
 position startpos
 d")
-echo "${out}" | grep -Eq "Fen: qQqQq/5/Q3q/5/QqQqQ(\\[\\])? w - - 0 1"
+grep -Eq "Fen: qQqQq/5/Q3q/5/QqQqQ(\\[\\])? w - - 0 1" <<< "${out}"
 out=$(run_cmds "setoption name UCI_Variant value allqueenschess
 position fen 5/QQQQ1/5/5/5 b - - 0 1
 go perft 1")
@@ -1009,7 +1009,7 @@ assert_nodes "$out" "10"
 out=$(run_cmds "setoption name UCI_Variant value gala
 position fen 5/5/1D1dD/5/5 w - - 0 1 moves b3c3
 d")
-echo "${out}" | grep -Eq "Fen: 5/5/2D1D/5/5(\\[\\])? b - - 1 1"
+grep -Eq "Fen: 5/5/2D1D/5/5(\\[\\])? b - - 1 1" <<< "${out}"
 
 # 23) iChess baseline: opening drops restricted to own half.
 out=$(run_cmds "setoption name UCI_Variant value ichess

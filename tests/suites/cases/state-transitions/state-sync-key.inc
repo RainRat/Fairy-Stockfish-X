@@ -68,7 +68,7 @@ assert_reload_key_match() {
 
   local out fen key out2 key2
   out=$(position_dump "${variant_path}" "${variant}" "${pos_cmd}")
-  if echo "$out" | grep -q "Unable to open file"; then
+  if grep -q "Unable to open file" <<< "$out"; then
     echo "VariantPath load failed: ${variant_path}"
     echo "$out"
     return 1

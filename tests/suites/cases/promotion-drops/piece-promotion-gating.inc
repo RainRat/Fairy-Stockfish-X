@@ -100,53 +100,53 @@ echo "piece promotion gating regression tests started"
 
 out=$(run_cmds "position startpos
 go perft 1")
-echo "${out}" | grep -q "^b7d8+,d8b7: 1$"
+grep -q "^b7d8+,d8b7: 1$" <<< "${out}"
 
 out=$(run_cmds "position startpos moves b7d8+,d8b7
 d")
-echo "${out}" | grep -q "Fen: 3+Nk3/1\*6/8/8/8/8/8/4K3 b - - 0 1"
+grep -q "Fen: 3+Nk3/1\*6/8/8/8/8/8/4K3 b - - 0 1" <<< "${out}"
 
 out=$(run_cmds "position fen 4k3/8/8/8/8/8/1n6/4K3 b - - 0 1
 go perft 1" "promowall-split")
-echo "${out}" | grep -q "^b2d1: 1$"
-! echo "${out}" | grep -q "^b2d1+,"
+grep -q "^b2d1: 1$" <<< "${out}"
+! grep -q "^b2d1+," <<< "${out}"
 
 out=$(run_cmds "position startpos
 go perft 1" "laser-piece-promotion")
-echo "${out}" | grep -q "^b7d8+: 1$"
-echo "${out}" | grep -q "^b7d8+,d8: 1$"
+grep -q "^b7d8+: 1$" <<< "${out}"
+grep -q "^b7d8+,d8: 1$" <<< "${out}"
 
 out=$(run_cmds "position startpos moves b7d8+,d8
 d" "laser-piece-promotion")
-echo "${out}" | grep -q "Fen: 3+N(1)3k/8/8/8/8/8/8/6K1 b - - 0 1"
+grep -q "Fen: 3+N(1)3k/8/8/8/8/8/8/6K1 b - - 0 1" <<< "${out}"
 
 out=$(run_cmds "position fen 3+N(1)3k/8/8/8/8/8/8/6K1 b - - 0 1
 d" "laser-piece-promotion")
-echo "${out}" | grep -q "Fen: 3+N(1)3k/8/8/8/8/8/8/6K1 b - - 0 1"
+grep -q "Fen: 3+N(1)3k/8/8/8/8/8/8/6K1 b - - 0 1" <<< "${out}"
 
 out=$(run_cmds "position startpos
 go perft 1" "laser-rifle-rotation")
-echo "${out}" | grep -q "^a1a2:1: 1$"
-! echo "${out}" | grep -q "^a1a2:1a2:"
+grep -q "^a1a2:1: 1$" <<< "${out}"
+! grep -q "^a1a2:1a2:" <<< "${out}"
 
 out=$(run_cmds "position startpos moves a1a2:1
 d" "laser-rifle-rotation")
-echo "${out}" | grep -q "Fen: 7k/8/8/8/8/8/8/R(1)5K1 b - - 0 1"
+grep -q "Fen: 7k/8/8/8/8/8/8/R(1)5K1 b - - 0 1" <<< "${out}"
 
 # PIECE_PROMOTION derives its promoted type from the moving piece and does not
 # collide with gating_type, so both non-pawn and pawn forced gating still fire.
 out=$(run_cmds "position fen 4k3/R7/8/8/8/8/8/4K3 w - - 0 1 moves a7a8+
 d" "shogi-forced-gate")
-echo "${out}" | grep -q "Fen: +R3k3/N7/8/8/8/8/8/4K3 b - - 0 1"
+grep -q "Fen: +R3k3/N7/8/8/8/8/8/4K3 b - - 0 1" <<< "${out}"
 
 out=$(run_cmds "position fen 4k3/P7/8/8/8/8/8/4K3 w - - 0 1 moves a7a8+
 d" "shogi-forced-gate")
-echo "${out}" | grep -q "Fen: +P3k3/N7/8/8/8/8/8/4K3 b - - 0 1"
+grep -q "Fen: +P3k3/N7/8/8/8/8/8/4K3 b - - 0 1" <<< "${out}"
 
 # Mismatched PROMOTION + forced gating still promotes to the PROMOTION result.
 out=$(run_cmds "position fen 4k3/P7/8/8/8/8/8/4K3 w - - 0 1 moves a7a8q
 d" "promo-gate-mismatch")
-echo "${out}" | grep -q "Fen: Q3k3/8/8/8/8/8/8/4K3 b - - 0 1"
+grep -q "Fen: Q3k3/8/8/8/8/8/8/4K3 b - - 0 1" <<< "${out}"
 
 # Seirawan gating emits both plain and gated PIECE_PROMOTION moves.
 out=$(run_cmds "position startpos

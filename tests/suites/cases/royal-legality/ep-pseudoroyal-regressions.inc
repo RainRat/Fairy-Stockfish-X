@@ -38,7 +38,7 @@ go perft 1
 quit
 EOF
 )"
-echo "${out}" | grep -q "^e5d6: 1$"
+grep -q "^e5d6: 1$" <<< "${out}"
 
 # Control: a pseudo-royal adjacent to the captured pawn square is still affected,
 # so the EP move should remain illegal there.
@@ -50,7 +50,7 @@ go perft 1
 quit
 EOF
 )"
-! echo "${out}" | grep -q "^e5d6: 1$"
+! grep -q "^e5d6: 1$" <<< "${out}"
 
 echo "ep extinction regression tests started"
 
@@ -67,8 +67,8 @@ go depth 1
 quit
 EOF
 )"
-echo "${out}" | grep -q "^bestmove "
-! echo "${out}" | grep -q "adjudication reason game_end"
+grep -q "^bestmove " <<< "${out}"
+! grep -q "adjudication reason game_end" <<< "${out}"
 
 # Control: an extinction target adjacent to the captured pawn square must still
 # be removed by the EP blast, producing the immediate extinction result.
@@ -82,7 +82,7 @@ go depth 1
 quit
 EOF
 )"
-echo "${out}" | grep -q "adjudication reason game_end"
-echo "${out}" | grep -q "^bestmove (none)$"
+grep -q "adjudication reason game_end" <<< "${out}"
+grep -q "^bestmove (none)$" <<< "${out}"
 
 echo "ep pseudo-royal regression tests passed"

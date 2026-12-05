@@ -128,80 +128,80 @@ UCI
 }
 
 cyl_output=$(run_variant cyl-rook)
-echo "${cyl_output}" | grep -q "a1h1: 1"
+grep -q "a1h1: 1" <<< "${cyl_output}"
 
 tor_rook_output=$(run_variant tor-rook)
-echo "${tor_rook_output}" | grep -q "a1a8: 1"
+grep -q "a1a8: 1" <<< "${tor_rook_output}"
 
 tor_pawn_output=$(run_variant tor-pawn)
-echo "${tor_pawn_output}" | grep -q "a2h3: 1"
+grep -q "a2h3: 1" <<< "${tor_pawn_output}"
 
 tor_pawn_promo_output=$(run_variant tor-pawn-promo)
-echo "${tor_pawn_promo_output}" | grep -q "a7a8+: 1"
+grep -q "a7a8+: 1" <<< "${tor_pawn_promo_output}"
 
 tor_pawn_optional_promo_output=$(run_variant tor-pawn-optional-promo)
-echo "${tor_pawn_optional_promo_output}" | grep -q "^a7a8: 1$"
-echo "${tor_pawn_optional_promo_output}" | grep -q "^a7a8q: 1$"
-echo "${tor_pawn_optional_promo_output}" | grep -q "^a7a8r: 1$"
-echo "${tor_pawn_optional_promo_output}" | grep -q "^a7a8b: 1$"
-echo "${tor_pawn_optional_promo_output}" | grep -q "^a7a8n: 1$"
+grep -q "^a7a8: 1$" <<< "${tor_pawn_optional_promo_output}"
+grep -q "^a7a8q: 1$" <<< "${tor_pawn_optional_promo_output}"
+grep -q "^a7a8r: 1$" <<< "${tor_pawn_optional_promo_output}"
+grep -q "^a7a8b: 1$" <<< "${tor_pawn_optional_promo_output}"
+grep -q "^a7a8n: 1$" <<< "${tor_pawn_optional_promo_output}"
 
 cyl_check_output=$(run_variant cyl-check)
-echo "${cyl_check_output}" | grep -q "a1h1: 1"
+grep -q "a1h1: 1" <<< "${cyl_check_output}"
 
 cyl_nocheck_output=$(run_variant cyl-nocheck)
-echo "${cyl_nocheck_output}" | grep -q "g1g2: 1"
-! echo "${cyl_nocheck_output}" | grep -q "g1a1: 1"
+grep -q "g1g2: 1" <<< "${cyl_nocheck_output}"
+! grep -q "g1a1: 1" <<< "${cyl_nocheck_output}"
 
 cyl_ep_output=$(run_uci "$ENGINE" "$TMP_VARIANT_PATH" cyl-ep <<'UCI'
 position startpos moves h7h5
 go perft 1
 UCI
 )
-echo "${cyl_ep_output}" | grep -q "a5h6: 1"
+grep -q "a5h6: 1" <<< "${cyl_ep_output}"
 
 cyl_tuple_output=$(run_variant cyl-tuple)
-echo "${cyl_tuple_output}" | grep -q "a1h5: 1"
+grep -q "a1h5: 1" <<< "${cyl_tuple_output}"
 
 cyl_nightrider_output=$(run_variant cyl-nightrider)
-echo "${cyl_nightrider_output}" | grep -q "a1h3: 1"
+grep -q "a1h3: 1" <<< "${cyl_nightrider_output}"
 
 cyl_grasshopper_output=$(run_variant cyl-grasshopper)
-echo "${cyl_grasshopper_output}" | grep -q "a1g1: 1"
+grep -q "a1g1: 1" <<< "${cyl_grasshopper_output}"
 
 cyl_griffon_output=$(run_variant cyl-griffon)
-echo "${cyl_griffon_output}" | grep -q "a1g2: 1"
+grep -q "a1g2: 1" <<< "${cyl_griffon_output}"
 
 cyl_manticore_output=$(run_variant cyl-manticore)
-echo "${cyl_manticore_output}" | grep -q "a1g2: 1"
+grep -q "a1g2: 1" <<< "${cyl_manticore_output}"
 
 cyl_forward_output=$(run_variant cyl-forward)
-echo "${cyl_forward_output}" | grep -q "^e8d7: 1$"
-if echo "${cyl_forward_output}" | grep -q "^a1"; then
+grep -q "^e8d7: 1$" <<< "${cyl_forward_output}"
+if grep -q "^a1" <<< "${cyl_forward_output}"; then
   echo "wrapping topology test failed: black forward piece got white-oriented moves"
   exit 1
 fi
 
 cyl_dynamic_slider_output=$(run_variant cyl-dynamic-slider)
-echo "${cyl_dynamic_slider_output}" | grep -q "^a1h1: 1$"
-echo "${cyl_dynamic_slider_output}" | grep -q "^a1b1: 1$"
-echo "${cyl_dynamic_slider_output}" | grep -q "^a1a2: 1$"
-! echo "${cyl_dynamic_slider_output}" | grep -q "^a1c1: 1$"
-! echo "${cyl_dynamic_slider_output}" | grep -q "^a1a8: 1$"
+grep -q "^a1h1: 1$" <<< "${cyl_dynamic_slider_output}"
+grep -q "^a1b1: 1$" <<< "${cyl_dynamic_slider_output}"
+grep -q "^a1a2: 1$" <<< "${cyl_dynamic_slider_output}"
+! grep -q "^a1c1: 1$" <<< "${cyl_dynamic_slider_output}"
+! grep -q "^a1a8: 1$" <<< "${cyl_dynamic_slider_output}"
 
 cyl_max_slider_output=$(run_variant cyl-max-slider)
-echo "${cyl_max_slider_output}" | grep -q "^a1h1: 1$"
-echo "${cyl_max_slider_output}" | grep -q "^a1b1: 1$"
-echo "${cyl_max_slider_output}" | grep -q "^a1a8: 1$"
-! echo "${cyl_max_slider_output}" | grep -q "^a1c1: 1$"
-! echo "${cyl_max_slider_output}" | grep -q "^a1a2: 1$"
+grep -q "^a1h1: 1$" <<< "${cyl_max_slider_output}"
+grep -q "^a1b1: 1$" <<< "${cyl_max_slider_output}"
+grep -q "^a1a8: 1$" <<< "${cyl_max_slider_output}"
+! grep -q "^a1c1: 1$" <<< "${cyl_max_slider_output}"
+! grep -q "^a1a2: 1$" <<< "${cyl_max_slider_output}"
 
 cyl_search_output=$(run_uci "$ENGINE" "$TMP_VARIANT_PATH" cyl-ep <<'UCI'
 position startpos moves h7h5
 go depth 2
 UCI
 )
-echo "${cyl_search_output}" | grep -q "^bestmove "
+grep -q "^bestmove " <<< "${cyl_search_output}"
 
 cat >"${TMP_VARIANT_PATH}" <<'INI'
 [cyl-checkmove:chess]
@@ -238,7 +238,7 @@ position startpos moves a2a3 g7g6 a3a4 g6g5 a4a5 g5g4 a5a6 g4g3 a6a7 g3g2 a7a8 g
 go perft 1
 UCI
 )
-if echo "${tor_pawn_repro_output}" | grep -q "a2a4: 1"; then
+if grep -q "a2a4: 1" <<< "${tor_pawn_repro_output}"; then
   echo "wrapping topology test failed: wrapped pawn allowed illegal double step"
   exit 1
 fi

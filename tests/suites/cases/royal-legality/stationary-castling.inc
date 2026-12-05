@@ -38,15 +38,15 @@ echo "stationary castling regression started"
 
 out=$(run_cmds stationary-castling-safe "position startpos
 go perft 1")
-echo "${out}" | grep -q "^e1e1: 1$"
+grep -q "^e1e1: 1$" <<< "${out}"
 
 out=$(run_cmds stationary-castling-safe "position startpos moves e1e1
 d")
-echo "${out}" | grep -Fq "Fen: 8/8/8/8/8/8/8/4KR1R b - - 1 1"
+grep -Fq "Fen: 8/8/8/8/8/8/8/4KR1R b - - 1 1" <<< "${out}"
 
 out=$(run_cmds stationary-castling-exposed "position startpos
 go perft 1")
-! echo "${out}" | grep -q "^e1e1: 1$"
-echo "${out}" | grep -q "^e1g1: 1$"
+! grep -q "^e1e1: 1$" <<< "${out}"
+grep -q "^e1g1: 1$" <<< "${out}"
 
 echo "stationary castling regression passed"

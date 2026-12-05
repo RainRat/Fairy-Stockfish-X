@@ -47,23 +47,23 @@ CMD_EOF
 
 out=$(run_cmds "${TMP_INI}" swap-basic "position fen 5/5/2Ab1/5/5 w - - 0 1
 go perft 1")
-echo "${out}" | grep -q "^c3c2: 1$"
-echo "${out}" | grep -q "^c3b3: 1$"
-echo "${out}" | grep -q "^c3c4: 1$"
-echo "${out}" | grep -q "^c3d3s: 1$"
+grep -q "^c3c2: 1$" <<< "${out}"
+grep -q "^c3b3: 1$" <<< "${out}"
+grep -q "^c3c4: 1$" <<< "${out}"
+grep -q "^c3d3s: 1$" <<< "${out}"
 
 out=$(run_cmds "${TMP_INI}" swap-basic "position fen 5/2a2/1aAb1/2a2/5 w - - 0 1
 go perft 1")
-! echo "${out}" | grep -q "^c3d3s: 1$"
+! grep -q "^c3d3s: 1$" <<< "${out}"
 
 out=$(run_cmds "${TMP_INI}" swap-basic "position fen 5/5/2Ab1/5/5 w - - 0 1 moves c3d3s
 go perft 1")
-! echo "${out}" | grep -q "^d3c3s: 1$"
+! grep -q "^d3c3s: 1$" <<< "${out}"
 
 out=$(run_cmds "${VARIANT_PATH}" lewthwaite-swap "position startpos
 go perft 1")
 grep -q "Nodes searched:" <<<"$out"
-! echo "${out}" | grep -q "s: 1$"
+! grep -q "s: 1$" <<< "${out}"
 
 # Regression: SWAP gives check
 # White king a1, Black king e5, White piece A (Rook) c1, Black piece b d1.
@@ -81,7 +81,7 @@ startFen = 5/5/5/5/5 w - - 0 1
 INI
 out=$(run_cmds "${TMP_INI}" swap-check "position fen 4k/5/5/5/K1Ab1 w - - 0 1
 go perft 1")
-echo "${out}" | grep -q "^c1d1s: 1$"
+grep -q "^c1d1s: 1$" <<< "${out}"
 
 # Regression: SWAP legal (king safety)
 # White king d2, Black Rook d5. Piece A at c1, piece b at d1.
@@ -90,7 +90,7 @@ echo "${out}" | grep -q "^c1d1s: 1$"
 # So c1d1s should be illegal.
 out=$(run_cmds "${TMP_INI}" swap-check "position fen 3r1/4k/5/3K1/2Ab1 w - - 0 1
 go perft 1")
-! echo "${out}" | grep -q "c1d1s: 1"
+! grep -q "c1d1s: 1" <<< "${out}"
 
 # Regression: rule50 reset on Pawn swap
 cat > "${TMP_INI}" <<'INI'
@@ -103,6 +103,6 @@ startFen = 5/5/5/5/5 w - - 0 1
 INI
 out=$(run_cmds "${TMP_INI}" swap-pawn "position fen 5/5/2Pb1/5/5 w - - 40 1 moves c3d3s
 d")
-echo "${out}" | grep -q "Fen: 5/5/2bP1/5/5 b - - 0 1"
+grep -q "Fen: 5/5/2bP1/5/5 b - - 0 1" <<< "${out}"
 
 echo "swapping ok"

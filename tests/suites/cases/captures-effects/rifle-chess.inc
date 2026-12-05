@@ -30,7 +30,7 @@ EOF
 )
 fen=$(echo "${out}" | extract_fen)
 [[ "${fen}" == "k7/8/8/8/8/8/8/R3K3 b - - 0 1" ]]
-echo "${out}" | grep -q "^Checkers: a1 "
+grep -q "^Checkers: a1 " <<< "${out}"
 
 # Capturing from the promotion zone is still a normal shot, not a promotion move.
 out=$(run_uci "$ENGINE" "$VARIANTS" rifle-chess <<'EOF'
@@ -38,7 +38,7 @@ position fen 3rk3/4P3/8/8/8/8/8/4K3 w - - 0 1
 go perft 1
 EOF
 )
-echo "${out}" | grep -q "^e7d8: 1$"
-! echo "${out}" | grep -q "^e7d8[qnbr]:"
+grep -q "^e7d8: 1$" <<< "${out}"
+! grep -q "^e7d8[qnbr]:" <<< "${out}"
 
 echo "rifle chess tests passed"

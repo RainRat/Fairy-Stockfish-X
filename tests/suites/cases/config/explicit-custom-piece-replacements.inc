@@ -30,15 +30,15 @@ if variant_available "british-chess"; then
   # Keep the replacement bishop off the royal queen's e-file so the movement
   # assertion is not accidentally testing pinned-piece legality.
   out=$(run_perft "british-chess" "q9/10/10/10/4B5/10/10/10/10/4Q5 w - - 0 1")
-  echo "${out}" | grep -q "^e6e7: 1$"
-  echo "${out}" | grep -q "^e6f7: 1$"
-  echo "${out}" | grep -q "^e6j6: 1$" && exit 1
+  grep -q "^e6e7: 1$" <<< "${out}"
+  grep -q "^e6f7: 1$" <<< "${out}"
+  grep -q "^e6j6: 1$" <<< "${out}" && exit 1
 fi
 
 # Chaturanga al-Adli bishop = D on 8x8.
 out=$(run_perft "chaturanga-al-adli" "rnbfk1nr/pppppppp/8/8/3B4/8/PPPPPPPP/RN1FK1NR w - - 0 1")
-echo "${out}" | grep -q "^d4d6: 1$"
-echo "${out}" | grep -q "^d4f4: 1$"
-echo "${out}" | grep -q "^d4f6: 1$" && exit 1
+grep -q "^d4d6: 1$" <<< "${out}"
+grep -q "^d4f4: 1$" <<< "${out}"
+grep -q "^d4f6: 1$" <<< "${out}" && exit 1
 
 echo "explicit custom piece replacement regression tests passed"

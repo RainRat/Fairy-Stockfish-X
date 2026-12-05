@@ -21,51 +21,51 @@ EOF
 echo "xboard regression tests started"
 
 out=$(run_xboard $'expect "feature done=1"\nsend "level 40 x y\\n"\n')
-echo "${out}" | grep -q "Error (bad level): level"
+grep -q "Error (bad level): level" <<< "${out}"
 
 out=$(run_xboard $'expect "feature done=1"\nsend "level 40 5:xx z\\n"\n')
-echo "${out}" | grep -q "Error (bad level): level"
+grep -q "Error (bad level): level" <<< "${out}"
 
 out=$(run_xboard $'expect "feature done=1"\nsend "usermove\\n"\n')
-echo "${out}" | grep -q "Error (bad usermove): usermove"
+grep -q "Error (bad usermove): usermove" <<< "${out}"
 
 out=$(run_xboard $'expect "feature done=1"\nsend "sd -4\\n"\nsend "perft 0\\n"\n')
-echo "${out}" | grep -q "Error (bad sd): sd"
-echo "${out}" | grep -q "Error (bad perft): perft"
+grep -q "Error (bad sd): sd" <<< "${out}"
+grep -q "Error (bad perft): perft" <<< "${out}"
 
 out=$(run_xboard $'expect "feature done=1"\nsend "time garbage\\n"\n')
-echo "${out}" | grep -q "Error (bad time): time"
+grep -q "Error (bad time): time" <<< "${out}"
 
 out=$(run_xboard $'expect "feature done=1"\nsend "otim garbage\\n"\n')
-echo "${out}" | grep -q "Error (bad otim): otim"
+grep -q "Error (bad otim): otim" <<< "${out}"
 
 out=$(run_xboard $'expect "feature done=1"\nsend "time\\n"\n')
-echo "${out}" | grep -q "Error (bad time): time"
+grep -q "Error (bad time): time" <<< "${out}"
 
 out=$(run_xboard $'expect "feature done=1"\nsend "otim\\n"\n')
-echo "${out}" | grep -q "Error (bad otim): otim"
+grep -q "Error (bad otim): otim" <<< "${out}"
 
 out=$(run_xboard $'expect "feature done=1"\nsend "time 100\\n"\nsend "otim 100\\n"\n')
-if echo "${out}" | grep -q "Error (bad time)"; then
+if grep -q "Error (bad time)" <<< "${out}"; then
   echo "${out}"
   false
 fi
-if echo "${out}" | grep -q "Error (bad otim)"; then
+if grep -q "Error (bad otim)" <<< "${out}"; then
   echo "${out}"
   false
 fi
 
 out=$(run_xboard $'expect "feature done=1"\nsend "option   Verbosity=2\\n"\n')
-echo "${out}" | grep -q "feature done=1"
+grep -q "feature done=1" <<< "${out}"
 
 # XBoard's persistent position must be retargeted after `cores` recreates the
 # thread pool, before the engine searches and applies its move.
 out=$(run_xboard $'expect "feature done=1"\nsend "cores 2\\n"\nsend "sd 1\\n"\nsend "go\\n"\nexpect -re {move [a-h][1-8][a-h][1-8]}\n')
-echo "${out}" | grep -Eq "move [a-h][1-8][a-h][1-8]"
+grep -Eq "move [a-h][1-8][a-h][1-8]" <<< "${out}"
 
 out=$(run_xboard $'expect "feature done=1"\nsend "setboard not-a-fen\\n"\nexpect "Error (bad setboard): invalid FEN"\nsend "d\\n"\nexpect "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"\n')
-echo "${out}" | grep -q "Error (bad setboard): invalid FEN"
-echo "${out}" | grep -q "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+grep -q "Error (bad setboard): invalid FEN" <<< "${out}"
+grep -q "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" <<< "${out}"
 
 out=$(run_expect "$ENGINE" <<EOF
 $(expect_engine_setup xboard)
@@ -85,7 +85,7 @@ $(expect_engine_setup xboard)
    expect eof
 EOF
 )
-echo "${out}" | grep -q "Fen: 4k3/8/8/8/8/8/8/2KR3R b - - 1 1"
+grep -q "Fen: 4k3/8/8/8/8/8/8/2KR3R b - - 1 1" <<< "${out}"
 
 out=$(run_expect "$ENGINE" <<EOF
 $(expect_engine_setup xboard)
@@ -99,11 +99,11 @@ $(expect_engine_setup xboard)
    expect eof
 EOF
 )
-if echo "${out}" | grep -q "Illegal move: c6d6,d6f2"; then
+if grep -q "Illegal move: c6d6,d6f2" <<< "${out}"; then
   echo "${out}"
   false
 fi
-echo "${out}" | grep -q "Fen: 2\\*3/2\\*\\*2/\\*2p2/6/6/1\\*\\*\\*\\*1/\\*\\*\\*P\\*\\*/\\*\\*1\\*\\*\\* w - - 18 10"
+grep -q "Fen: 2\\*3/2\\*\\*2/\\*2p2/6/6/1\\*\\*\\*\\*1/\\*\\*\\*P\\*\\*/\\*\\*1\\*\\*\\* w - - 18 10" <<< "${out}"
 
 out=$(run_expect "$ENGINE" <<EOF
 $(expect_engine_setup xboard)
@@ -118,7 +118,7 @@ $(expect_engine_setup xboard)
    expect eof
 EOF
 )
-echo "${out}" | grep -q "feature done=1"
+grep -q "feature done=1" <<< "${out}"
 
 out=$(run_expect "$ENGINE" <<EOF
 $(expect_engine_setup xboard)
@@ -132,7 +132,7 @@ $(expect_engine_setup xboard)
    expect eof
 EOF
 )
-echo "${out}" | grep -q "1/2-1/2 {Draw}"
+grep -q "1/2-1/2 {Draw}" <<< "${out}"
 
 out=$(run_expect "$ENGINE" <<EOF
 $(expect_engine_setup xboard)
@@ -147,8 +147,8 @@ $(expect_engine_setup xboard)
    expect eof
 EOF
 )
-echo "${out}" | grep -q "move "
-if echo "${out}" | grep -q "1/2-1/2 {Draw}"; then
+grep -q "move " <<< "${out}"
+if grep -q "1/2-1/2 {Draw}" <<< "${out}"; then
   echo "${out}"
   false
 fi
@@ -164,8 +164,8 @@ $(expect_engine_setup xboard)
    expect eof
 EOF
 )
-echo "${out}" | grep -q "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w"
-echo "${out}" | grep -q "Error (bad holding)"
+grep -q "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w" <<< "${out}"
+grep -q "Error (bad holding)" <<< "${out}"
 
 out=$(run_expect "$ENGINE" <<EOF
 $(expect_engine_setup xboard)
@@ -181,8 +181,8 @@ $(expect_engine_setup xboard)
    expect eof
 EOF
 )
-echo "${out}" | grep -q "Error (bad holding)"
-echo "${out}" | grep -q "Fen: 4k3/8/8/8/8/8/8/4K3 w"
+grep -q "Error (bad holding)" <<< "${out}"
+grep -q "Fen: 4k3/8/8/8/8/8/8/4K3 w" <<< "${out}"
 
 out=$(run_expect "$ENGINE" <<EOF
 $(expect_engine_setup xboard)
@@ -198,8 +198,8 @@ $(expect_engine_setup xboard)
    expect eof
 EOF
 )
-echo "${out}" | grep -q "Error (bad holding)"
-echo "${out}" | grep -q "Fen: 4k3/8/8/8/8/8/8/4K3 w"
+grep -q "Error (bad holding)" <<< "${out}"
+grep -q "Fen: 4k3/8/8/8/8/8/8/4K3 w" <<< "${out}"
 
 out=$(run_expect "$ENGINE" <<EOF
 $(expect_engine_setup xboard)
@@ -214,8 +214,8 @@ $(expect_engine_setup xboard)
    expect eof
 EOF
 )
-echo "${out}" | grep -q "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR\\[P\\] w"
-if echo "${out}" | grep -q "Error (bad holding)"; then
+grep -q "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR\\[P\\] w" <<< "${out}"
+if grep -q "Error (bad holding)" <<< "${out}"; then
   echo "${out}"
   false
 fi
@@ -236,8 +236,8 @@ $(expect_engine_setup xboard)
    expect eof
 EOF
 )
-echo "${out}" | grep -q "Error (bad holding)"
-echo "${out}" | grep -q "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR\\[P\\] w"
+grep -q "Error (bad holding)" <<< "${out}"
+grep -q "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR\\[P\\] w" <<< "${out}"
 
 out=$(run_expect "$ENGINE" <<EOF
 $(expect_engine_setup xboard)
@@ -253,8 +253,8 @@ $(expect_engine_setup xboard)
    expect eof
 EOF
 )
-echo "${out}" | grep -q "Error (bad holding)"
-echo "${out}" | grep -q "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR\\[P\\] w"
+grep -q "Error (bad holding)" <<< "${out}"
+grep -q "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR\\[P\\] w" <<< "${out}"
 
 # XBoard option changes must not race a running search: the handler stops
 # the search first and restarts it afterwards (upstream #1093). Analysis
@@ -275,7 +275,7 @@ $(expect_engine_setup xboard)
    expect eof
 EOF
 )
-echo "${out}" | grep -Eq "[0-9]+ [0-9]+ [0-9]+ [0-9]+"
+grep -Eq "[0-9]+ [0-9]+ [0-9]+ [0-9]+" <<< "${out}"
 
 # A search aborted by force must not be restarted by a later holding:
 # the pending move is obsolete, so no move may be played in force mode.
@@ -304,8 +304,8 @@ $(expect_engine_setup xboard)
    expect eof
 EOF
 )
-echo "${out}" | grep -q "NO-MOVE-AS-EXPECTED"
-echo "${out}" | grep -q "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR\\[Pq\\] w KQkq - 0 1"
+grep -q "NO-MOVE-AS-EXPECTED" <<< "${out}"
+grep -q "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR\\[Pq\\] w KQkq - 0 1" <<< "${out}"
 
 # Ponder synchronization stress: rapid hard/ponder search followed by ponder
 # miss, lift, ponderhit, and stop/new transitions must not race or desync state.
@@ -333,7 +333,7 @@ $(expect_engine_setup xboard)
    expect eof
 EOF
 )
-echo "${out}" | grep -q "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+grep -q "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" <<< "${out}"
 
 # Ponderhit followed by forced stop/new must preserve valid state and exit cleanly.
 out=$(run_expect "$ENGINE" <<EOF
@@ -357,8 +357,8 @@ $(expect_engine_setup xboard)
    expect eof
 EOF
 )
-echo "${out}" | grep -q "Hint: "
-echo "${out}" | grep -q "Fen: "
+grep -q "Hint: " <<< "${out}"
+grep -q "Fen: " <<< "${out}"
 
 # Pass-capable variants: bare setboard resets without "Fen is empty." stderr, and
 # invalid setboard reports once without committing a pass or re-validating.
@@ -370,8 +370,8 @@ pass_err_file="${FSX_TMP_INI}.stderr"
 fsx_add_exit_cleanup "rm -f '${pass_err_file}'"
 pass_out=$(printf 'xboard\nprotover 2\noption VariantPath=%s\nvariant pass-xboard\nsetboard\nsetboard garbage\nd\nquit\n' "${FSX_TMP_INI}" | uci_timeout "${ENGINE}" 2>"${pass_err_file}")
 pass_err=$(cat "${pass_err_file}")
-echo "${pass_out}" | grep -q "Error (bad setboard): invalid FEN"
-echo "${pass_out}" | grep -q "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+grep -q "Error (bad setboard): invalid FEN" <<< "${pass_out}"
+grep -q "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" <<< "${pass_out}"
 assert_not_contains_literal "${pass_err}" "Fen is empty."
 [[ $(grep -Fc "Invalid piece character: 'g'." <<<"${pass_err}") -eq 1 ]]
 
@@ -381,7 +381,7 @@ load_inline_variants <<'INI'
 [piece-guard-prom:shogi]
 INI
 piece_out=$(printf 'xboard\nprotover 2\noption VariantPath=%s\nvariant piece-guard-prom\nd\nquit\n' "${FSX_TMP_INI}" | uci_timeout "${ENGINE}" 2>/dev/null)
-echo "${piece_out}" | grep -Fxq 'piece K& K@9'
-echo "${piece_out}" | grep -Fxq 'piece +P& WfF'
+grep -Fxq 'piece K& K@9' <<< "${piece_out}"
+grep -Fxq 'piece +P& WfF' <<< "${piece_out}"
 
 echo "xboard regression tests passed"

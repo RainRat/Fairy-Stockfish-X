@@ -52,7 +52,7 @@ OUT=$(run_cmds "${TMP_INI}" "setoption name UCI_Variant value gatingblock
 position fen 8/8/8/8/8/8/8/R3K2k[N] w QE - 0 1 moves e1e2n
 d")
 
-if echo "$OUT" | grep -q "Checkers: [a-h][1-8]"; then
+if grep -q "Checkers: [a-h][1-8]" <<< "$OUT"; then
     echo "FAILED: Engine thinks it is check, but it should be blocked by the gated piece!"
     exit 1
 fi
@@ -66,7 +66,7 @@ OUT=$(run_cmds "${TMP_INI}" "setoption name UCI_Variant value gatingblock
 position fen 8/8/8/8/8/8/8/k3K2R[R] w KEH - 0 1 moves e1g1r
 d")
 
-echo "$OUT" | grep -q "Checkers: e1"
+grep -q "Checkers: e1" <<< "$OUT"
 
 # --- TEST 3: Symmetric Gating Generation ---
 cat > "${TMP_INI}" <<'EOF'

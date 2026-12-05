@@ -42,7 +42,7 @@ go perft 1
 quit
 EOF
 )"
-echo "${out}" | grep -q "^e2e8: 1$"
+grep -q "^e2e8: 1$" <<< "${out}"
 
 out="$("$ENGINE" <<EOF
 setoption name VariantPath value $tmp_ini
@@ -52,7 +52,7 @@ go perft 1
 quit
 EOF
 )"
-! echo "${out}" | grep -q "^e2e8: 1$"
+! grep -q "^e2e8: 1$" <<< "${out}"
 
 out="$("$ENGINE" <<EOF
 setoption name VariantPath value $tmp_ini
@@ -62,7 +62,7 @@ go perft 1
 quit
 EOF
 )"
-echo "${out}" | grep -q "^e2e7: 1$"
+grep -q "^e2e7: 1$" <<< "${out}"
 
 out="$("$ENGINE" <<EOF
 setoption name VariantPath value $tmp_ini
@@ -72,6 +72,6 @@ go perft 1
 quit
 EOF
 )"
-! echo "${out}" | grep -q "^e2e7: 1$"
+! grep -q "^e2e7: 1$" <<< "${out}"
 
 echo "pseudo-royal capture legality regression passed"

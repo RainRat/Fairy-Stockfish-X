@@ -44,7 +44,7 @@ fen=$(echo "${out}" | extract_fen)
 
 out=$(run_cmds "antiandernach" "position fen k7/8/8/8/8/8/4R3/4K3 w - - 0 1
 go perft 1")
-! echo "${out}" | grep -q "^e2e7:"
+! grep -q "^e2e7:" <<< "${out}"
 
 out=$(run_cmds "recycle" "position fen 6k1/8/8/5N2/4P3/8/8/6K1[] w - - 17 1 moves e4f5
 d")

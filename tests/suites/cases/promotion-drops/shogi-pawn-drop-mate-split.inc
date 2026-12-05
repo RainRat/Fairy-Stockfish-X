@@ -40,17 +40,17 @@ echo "shogi pawn drop mate split regression tests started"
 
 out=$(run_cmds "shogi-pawn-drop-split-white" "position startpos
 go perft 1")
-! echo "${out}" | grep -q "^P@c4: 1$"
+! grep -q "^P@c4: 1$" <<< "${out}"
 
 out=$(run_cmds "shogi-pawn-drop-split-black" "position startpos
 go perft 1")
-echo "${out}" | grep -q "^P@c2: 1$"
+grep -q "^P@c2: 1$" <<< "${out}"
 
 out=$(run_cmds "shogi-pawn-drop-split-black" "setoption name Verbosity value 2
 position startpos moves P@c2
 go depth 1")
-echo "${out}" | grep -q "info string adjudication reason checkmate result mate"
-echo "${out}" | grep -q "side_to_move white"
+grep -q "info string adjudication reason checkmate result mate" <<< "${out}"
+grep -q "side_to_move white" <<< "${out}"
 
 rm -f "${TMP_VARIANT_PATH}"
 unset TMP_VARIANT_PATH

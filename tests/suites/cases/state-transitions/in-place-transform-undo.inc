@@ -34,7 +34,7 @@ position fen 4k3/8/8/3n4/4B3/8/8/4K3 w - - 0 1 moves e4d5
 d
 CMDS
 )
-echo "${out}" | grep -q "Fen: 4k3/8/8/3n4/8/8/8/4K3 b"
+grep -q "Fen: 4k3/8/8/3n4/8/8/8/4K3 b" <<< "${out}"
 out=$(run_uci "$ENGINE" "$TEMP_INI" "capture-morph-color" <<'CMDS'
 position fen 4k3/8/8/3n4/4B3/8/8/4K3 w - - 0 1
 go perft 2
@@ -48,7 +48,7 @@ position fen 4k3/8/8/8/8/8/8/2B1K3 w - - 0 1 moves c1g5
 d
 CMDS
 )
-echo "${out}" | grep -q "Fen: 4k3/8/8/6n1/8/8/8/4K3 b"
+grep -q "Fen: 4k3/8/8/6n1/8/8/8/4K3 b" <<< "${out}"
 out=$(run_uci "$ENGINE" "$TEMP_INI" "move-morph-color" <<'CMDS'
 position fen 4k3/8/8/8/8/8/8/2B1K3 w - - 0 1
 go perft 2
@@ -64,6 +64,6 @@ go perft 1
 d
 CMDS
 )
-echo "${out}" | grep -q "~B"
+grep -q "~B" <<< "${out}"
 
 echo "in-place transform undo tests passed"

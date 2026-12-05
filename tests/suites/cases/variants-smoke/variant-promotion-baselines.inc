@@ -22,22 +22,22 @@ UCI
 assert_contains_literal "$out" "bestmove (none)" "Hindustani checkmate is adjudicated"
 
 out=$(run_perft "hindustani" "4k3/P7/8/8/8/8/8/4K3 w - - 0 1" 1)
-echo "${out}" | grep -q "^a7a8r: 1$"
-! echo "${out}" | grep -q "^a7a8q: 1$"
+grep -q "^a7a8r: 1$" <<< "${out}"
+! grep -q "^a7a8q: 1$" <<< "${out}"
 
 out=$(run_perft "hindustani" "4k3/2P5/8/8/8/8/8/4K3 w - - 0 1" 1)
-echo "${out}" | grep -q "^c7c8x: 1$"
-! echo "${out}" | grep -q "^c7c8b: 1$"
+grep -q "^c7c8x: 1$" <<< "${out}"
+! grep -q "^c7c8b: 1$" <<< "${out}"
 
 out=$(run_perft "hindustani" "4k3/4P3/8/8/8/8/8/4K3 w - - 0 1" 1)
-! echo "${out}" | grep -q "^e7e8"
+! grep -q "^e7e8" <<< "${out}"
 
 out=$(run_perft "hindustani" "4k3/2P5/8/8/8/8/8/2X1K3 w - - 0 1" 1)
-! echo "${out}" | grep -q "^c7c8x: 1$"
+! grep -q "^c7c8x: 1$" <<< "${out}"
 
 out=$(run_perft "hindustani" "startpos" 1)
-echo "${out}" | grep -q "^e1d3: 1$"
-echo "${out}" | grep -q "^e1f3: 1$"
+grep -q "^e1d3: 1$" <<< "${out}"
+grep -q "^e1f3: 1$" <<< "${out}"
 
 display_out=$(run_display "hindustani" "startpos")
 assert_contains_literal "$display_out" "Fen: rnxqkynr/pppppppp/8/8/8/8/PPPPPPPP/RNXQKYNR w Ed - 0 1"

@@ -48,9 +48,9 @@ EOF
 # Native unpromoted knight can still move onto the promotion region and remain a knight.
 out=$(run_cmds "position fen 4k3/8/8/8/8/4N3/8/4K3 w - - 0 1 moves e3d1
 d")
-echo "${out}" | grep -q "^Fen: 4k3/8/8/8/8/8/8/3NK3 b - - 1 1$"
+grep -q "^Fen: 4k3/8/8/8/8/8/8/3NK3 b - - 1 1$" <<< "${out}"
 
 # A promoted pawn that became a knight must not be promoted again when moving in the region.
 out=$(run_cmds "position fen 4k3/8/8/8/8/4+P3/8/4K3 w - - 0 1 moves e3d1
 d")
-echo "${out}" | grep -q "^Fen: 4k3/8/8/8/8/8/8/3+PK3 b - - 1 1$"
+grep -q "^Fen: 4k3/8/8/8/8/8/8/3+PK3 b - - 1 1$" <<< "${out}"
