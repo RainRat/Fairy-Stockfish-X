@@ -181,7 +181,6 @@ namespace {
         v->doubleStepRegion[BLACK].set('P', AllSquares);
         return v;
     }
-#ifdef ALLVARS // Spell Chess requires the expanded all-variants move list.
     Variant* spell_chess_variant() {
         Variant* v = chess_variant()->init();
         v->variantTemplate = "spell-chess";
@@ -204,7 +203,6 @@ namespace {
         v->startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[JJFFFFFjjfffff] w KQkq - 0 1";
         return v;
     }
-#endif
     // Berolina Chess
     // https://www.chessvariants.com/dpieces.dir/berlin.html
     Variant* berolina_variant() {
@@ -659,7 +657,6 @@ namespace {
         return v;
     }
 
-#ifdef ALLVARS
     // Duck chess
     // https://duckchess.com/
     Variant* duck_variant() {
@@ -674,7 +671,6 @@ namespace {
         v->endgameEval = EG_EVAL_DUCK;
         return v;
     }
-#endif
 
     Variant* isolation_variant() { //https://boardgamegeek.com/boardgame/1875/isolation
         Variant* v = chess_variant_base()->init();
@@ -1910,7 +1906,6 @@ namespace {
         v->enclosingDropStart = make_bitboard(SQ_E5, SQ_F5, SQ_E6, SQ_F6);
         return v;
     }
-#ifdef ALLVARS
     // Game of the Amazons
     // https://en.wikipedia.org/wiki/Game_of_the_Amazons
     Variant* amazons_variant() {
@@ -1925,8 +1920,6 @@ namespace {
         v->wallingRule = ARROW;
         return v;
     }
-
-#endif
     // Xiangqi (Chinese chess)
     // https://en.wikipedia.org/wiki/Xiangqi
     // Xiangqi base variant for inheriting rules without chasing rules
@@ -2054,9 +2047,7 @@ void VariantMap::init() {
     add("nocastle", nocastle_variant());
     add("armageddon", armageddon_variant());
     add("torpedo", torpedo_variant());
-#ifdef ALLVARS
     add("spell-chess", spell_chess_variant());
-#endif
     add("berolina", berolina_variant());
     add("pawnsideways", pawnsideways_variant());
     add("pawnback", pawnback_variant());
@@ -2101,9 +2092,7 @@ void VariantMap::init() {
     add("antiandernach", antiandernach_variant());
     add("andernach", andernach_variant());
     add("superandernach", superandernach_variant());
-#ifdef ALLVARS
     add("duck", duck_variant());
-#endif
     add("3check", threecheck_variant());
     add("5check", fivecheck_variant());
     add("crazyhouse", crazyhouse_variant());
@@ -2173,9 +2162,7 @@ void VariantMap::init() {
     add("shako", shako_variant());
     add("clobber10", clobber10_variant());
     add("flipello10", flipello10_variant());
-#ifdef ALLVARS
     add("amazons", amazons_variant());
-#endif
     add("xiangqi", xiangqi_variant());
     add("manchu", manchu_variant());
     add("supply", supply_variant());
@@ -2781,6 +2768,148 @@ Variant* Variant::conclude() {
     seePruningPolicy = alwaysUnreliableSee ? SeePruningPolicy::ALWAYS_UNRELIABLE
                      : moveSensitiveSee    ? SeePruningPolicy::MOVE_SENSITIVE
                                            : SeePruningPolicy::RELIABLE;
+
+    auto count_pieces = [](PieceSet ps) {
+        size_t n = 0;
+        while (ps)
+        {
+            pop_lsb(ps);
+            ++n;
+        }
+        return n;
+    };
+    auto count_squares = [](Bitboard b) {
+        size_t n = 0;
+        while (b)
+        {
+            pop_lsb(b);
+            ++n;
+        }
+        return n;
+    };
+
+    Bitboard filesBb = 0;
+    for (File f = FILE_A; f <= maxFile; ++f)
+        filesBb |= file_bb(f);
+    Bitboard ranksBb = 0;
+    for (Rank r = RANK_1; r <= maxRank; ++r)
+        ranksBb |= rank_bb(r);
+    const Bitboard boardBb = filesBb & ranksBb;
+
+    bool hasHostageExchange = false;
+    bool hasPullingMove = false;
+    bool hasWideCustomPiece = false;
+    size_t totalDropForms = 0;
+    for (PieceSet ps = pieceTypes; ps; )
+    {
+        PieceType pt = pop_lsb(ps);
+        if (captureType == PRISON && hostageExchange[pt] != NO_PIECE_SET)
+            hasHostageExchange = true;
+        if (pullingStrength[pt] > 0)
+            hasPullingMove = true;
+        if (is_custom(pt))
+            hasWideCustomPiece |= custom_piece_has_wide_fanout(customPiece[pt - CUSTOM_PIECES], this);
+        if (pieceDrops)
+        {
+            PieceSet forms = dropPieceTypes[pt];
+            if (!forms)
+            {
+                forms = piece_set(pt);
+                if (dropPromoted && promotedPieceType[pt] != NO_PIECE_TYPE)
+                    forms |= piece_set(promotedPieceType[pt]);
+            }
+            totalDropForms += count_pieces(forms);
+        }
+    }
+    const size_t boardArea = size_t(maxFile + 1) * size_t(maxRank + 1);
+    const size_t pieceTypeCount = count_pieces(pieceTypes);
+    const bool multiplicativeWalling = (wallingRule == DUCK || wallingRule == ARROW
+                                        || wallingRule == EDGE || wallingRule == STATIC)
+                                    && !wallOrMove;
+    const bool multiEmitterLaser = laserGame && !laserAutoFire
+                                && emitterPieceType != NO_PIECE_TYPE
+                                && laserFireAnyRotation && laserFireSelectedEmitter;
+
+    auto promotion_result_zone_for = [&](Color c, PieceType pt) -> Bitboard {
+        const auto& region = promotionRegion.get(c);
+        const char pieceChar = pieceToChar[pt];
+        return region.hasExplicitPiece(pieceChar) ? region.explicitBoardOfPiece(pieceChar)
+                                                  : region.hasFallback() ? region.fallback : Bitboard(0);
+    };
+    auto promotion_zone_for = [&](Color c) -> Bitboard {
+        const auto& region = promotionRegion.get(c);
+        if (!region.anySet())
+            return region.fallback & boardBb;
+        Bitboard zone = 0;
+        for (PieceSet ps = promotionPieceTypes.get(c) & pieceTypes; ps; )
+            zone |= promotion_result_zone_for(c, pop_lsb(ps));
+        for (PieceType pt = PAWN; pt < PIECE_TYPE_NB; ++pt)
+            if (PieceType promoted = promotedPieceType[pt]; promoted != NO_PIECE_TYPE)
+                zone |= promotion_result_zone_for(c, promoted);
+        return zone & boardBb;
+    };
+
+    size_t maxTotalMoves = 0;
+    if (boardArea <= 120)
+    {
+        for (Color c : {WHITE, BLACK})
+        {
+            const bool colorSelfCapture = selfCapture.get(c) || selfCaptureTypes.get(c) != NO_PIECE_SET;
+            const PieceSet promoPawns = promotionPawnTypes.get(c) & pieceTypes;
+            const size_t promoChoices = count_pieces(promotionPieceTypes.get(c) & pieceTypes);
+            const size_t emitPromoCount = promoChoices + (shogiStylePromotions ? 1 : 0);
+            const size_t promoZoneArea = count_squares(promotion_zone_for(c));
+            const bool standardPawnOnlyPromo = (promoPawns == piece_set(PAWN))
+                                            && !cylindrical && !toroidal && !sittuyinPromotion;
+            const size_t baseMult = (shogiStylePromotions || pieceDemotion) ? 2 : 1;
+            const size_t fixedExtra = (adjacentSwapMoveTypes != NO_PIECE_SET ? 8 * boardArea : 0)
+                                    + (laserGame ? 17 * boardArea : 0)
+                                    + (selfDestructTypes != NO_PIECE_SET ? boardArea : 0)
+                                    + (cambodianMoves ? boardArea + 2 : 0)
+                                    + (wallingRule != NO_WALLING && wallOrMove ? boardArea : 0)
+                                    + ((doubleStep || enPassantTypes.get(c) != NO_PIECE_SET) ? 2 * boardArea : 0)
+                                    + (openingSwapDrop ? boardArea : 0)
+                                    + 16;
+
+            for (size_t k = 0; k <= boardArea; ++k)
+            {
+                const size_t basePairs = colorSelfCapture
+                                       ? k * (boardArea > 0 ? boardArea - 1 : 0)
+                                       : k * (boardArea - k);
+                const size_t dropMoves = pieceDrops
+                                       ? (colorSelfCapture ? boardArea : (boardArea - k)) * totalDropForms
+                                       : 0;
+                size_t promoExtra = 0;
+                if (promoPawns && emitPromoCount && promoZoneArea)
+                {
+                    if (sittuyinPromotion)
+                        promoExtra = k * boardArea * emitPromoCount;
+                    else if (standardPawnOnlyPromo)
+                        promoExtra = 5 * promoZoneArea * emitPromoCount;
+                    else
+                        promoExtra = k * (colorSelfCapture ? promoZoneArea : std::min(boardArea - k, promoZoneArea)) * emitPromoCount;
+                }
+                maxTotalMoves = std::max(maxTotalMoves, baseMult * basePairs + dropMoves + promoExtra + fixedExtra);
+            }
+        }
+    }
+
+    checkedMoveBuffer = multiplicativeWalling
+                     || potions
+                     || rotateAfterMove
+                     || hasHostageExchange
+                     || multiEmitterLaser
+                     || seirawanGating
+                     || hasWideCustomPiece
+                     || hasPushing
+                     || boardArea > 120
+                     || hookPieceTypes != NO_PIECE_SET
+                     || twoStepPieceTypes != NO_PIECE_SET
+                     || cloneMoveTypes != NO_PIECE_SET
+                     || edgeInsertTypes != NO_PIECE_SET
+                     || hasPullingMove
+                     || pieceTypeCount > 20
+                     || maxTotalMoves > size_t(DEFAULT_MOVE_BUFFER_CAPACITY);
 
     connectLineMasks.clear();
     for (const auto& line : connectLines)

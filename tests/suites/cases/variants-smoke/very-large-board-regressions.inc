@@ -23,7 +23,7 @@ if [[ "$(basename "${ENGINE}")" != *vlb* && "${FSX_ENGINE_FAMILY:-}" != very-lar
     fsx_test_skip "VLB engine not available at ${VLB_CANDIDATE}; skip allowed by FSX_ALLOW_SMALL_BOARD=1"
   else
     echo "vlb regressions require a very-large-board engine; got ${ENGINE} and no VLB engine at ${VLB_CANDIDATE}" >&2
-    echo "build with: tests/build.sh ARCH=x86-64-modern largeboards=yes verylargeboards=yes all=yes EXE=stockfish-vlb" >&2
+    echo "build with: tests/build.sh ARCH=x86-64-modern largeboards=yes verylargeboards=yes EXE=stockfish-vlb" >&2
     echo "or set FSX_ALLOW_SMALL_BOARD=1 to allow the skip" >&2
     exit 1
   fi

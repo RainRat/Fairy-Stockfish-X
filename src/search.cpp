@@ -68,7 +68,8 @@ namespace {
 
   constexpr uint64_t TtHitAverageWindow     = 4096;
   constexpr uint64_t TtHitAverageResolution = 1024;
-  constexpr int MaxReductionIndex = MAX_MOVES - 1;
+  constexpr int MAX_REDUCTION_MOVES = 16384;
+  constexpr int MaxReductionIndex = MAX_REDUCTION_MOVES - 1;
   using RootMoveIndex = std::unordered_map<Move, size_t>;
 
   // Futility margin
@@ -77,7 +78,7 @@ namespace {
   }
 
   // Reductions lookup table, initialized at startup
-  int Reductions[MAX_MOVES]; // [depth or moveNumber]
+  int Reductions[MAX_REDUCTION_MOVES]; // [depth or moveNumber]
 
   Depth reduction(bool i, Depth d, int mn) {
     int r = Reductions[std::clamp(int(d), 0, MaxReductionIndex)]
@@ -208,7 +209,7 @@ namespace {
 
 void Search::init() {
 
-  for (int i = 1; i < MAX_MOVES; ++i)
+  for (int i = 1; i < MAX_REDUCTION_MOVES; ++i)
       Reductions[i] = int(21.9 * std::log(i));
 }
 

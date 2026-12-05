@@ -4,7 +4,7 @@ set -euo pipefail
 
 SUITE_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 SUITE_NAME=${1:?suite name is required}
-ENGINE=${2:-${SUITE_ROOT}/src/stockfish-allvars}
+ENGINE=${2:-${SUITE_ROOT}/src/stockfish-large}
 VARIANTS=${3:-${SUITE_ROOT}/src/variants.ini}
 FSX_CASE_MATCHED=0
 FSX_CASES_REQUIRED=0
@@ -172,6 +172,7 @@ run_movement() {
     small_board_optional_legacy dai-shogi-baseline.sh 3m "${VLB_ENGINE:-${SUITE_ROOT}/src/stockfish-vlb}" "${VARIANTS}"
     native promotion
     native movement
+    suite_case move-buffer-overflow 3m bash "${SUITE_ROOT}/tests/native/move-buffer-overflow.sh" "${ENGINE}" "${VARIANTS}"
     legacy immobility-illegal-hopper.sh 2m "${ENGINE}"
     legacy movegen-regressions.sh 3m "${ENGINE}"
     legacy geometry-regressions.sh 3m "${ENGINE}" "${VARIANTS}"

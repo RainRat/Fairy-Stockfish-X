@@ -22,7 +22,7 @@ else:
     if "clang" not in os.environ.get("CXX", "").lower() and not very_large:
         args.append("-flto")
 
-args.extend(["-DLARGEBOARDS", "-DALLVARS", "-DPRECOMPUTED_MAGICS", "-DNNUE_EMBEDDING_OFF"])
+args.extend(["-DLARGEBOARDS", "-DPRECOMPUTED_MAGICS", "-DNNUE_EMBEDDING_OFF"])
 
 if "64bit" in platform.architecture() and not platform.python_compiler().startswith("MSC"):
     args.append("-DIS_64BIT")

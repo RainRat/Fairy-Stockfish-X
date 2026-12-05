@@ -122,7 +122,7 @@ fsx_build_signature() {
 
 fsx_build_profile() {
   local arch=x86-64-modern board=normal largeboards=no verylargeboards=no hugeboards=no
-  local all=no nnue=no debug=no optimize=yes
+  local nnue=no debug=no optimize=yes
   local compiler="${CXX:-g++}" compiler_kind="${COMP:-native}" arg
 
   for arg in "$@"; do
@@ -131,7 +131,6 @@ fsx_build_profile() {
       largeboards=*) largeboards="${arg#largeboards=}" ;;
       verylargeboards=*) verylargeboards="${arg#verylargeboards=}" ;;
       hugeboards=*) hugeboards="${arg#hugeboards=}" ;;
-      all=*) all="${arg#all=}" ;;
       nnue=*) nnue="${arg#nnue=}" ;;
       debug=*) debug="${arg#debug=}" ;;
       optimize=*) optimize="${arg#optimize=}" ;;
@@ -149,8 +148,8 @@ fsx_build_profile() {
     board=huge
   fi
 
-  printf 'arch=%s;board=%s;all=%s;nnue=%s;debug=%s;optimize=%s;compiler=%s;comp=%s\n' \
-    "$arch" "$board" "$all" "$nnue" "$debug" "$optimize" "$compiler" "$compiler_kind"
+  printf 'arch=%s;board=%s;nnue=%s;debug=%s;optimize=%s;compiler=%s;comp=%s\n' \
+    "$arch" "$board" "$nnue" "$debug" "$optimize" "$compiler" "$compiler_kind"
 }
 
 fsx_build_config_file() {
@@ -165,7 +164,7 @@ fsx_build_object_config() {
   local -a object_args=()
   for arg in "$@"; do
     case "$arg" in
-      EXE=*) ;;
+      EXE=*|all=*) ;;
       *) object_args+=("$arg") ;;
     esac
   done

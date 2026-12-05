@@ -18,7 +18,7 @@ Usage: tests/regression-runner.sh start [engine]
        tests/regression-runner.sh log
 
 Runs tests/run.sh full detached, preserving one full log while status and
-wait produce concise output. The default engine is src/stockfish-allvars.
+wait produce concise output. The default engine is src/stockfish-large.
 EOF
 }
 
@@ -45,14 +45,13 @@ engine_is_stale() {
 }
 
 engine_profile_has_role() {
-  local engine="$1" role="$2" profile board all nnue
+  local engine="$1" role="$2" profile board nnue
   profile=$(fsx_build_recorded_profile "$ROOT_DIR" "$engine")
   board="${profile#*board=}"; board="${board%%;*}"
-  all="${profile#*all=}"; all="${all%%;*}"
   nnue="${profile#*nnue=}"; nnue="${nnue%%;*}"
-  case "${role}:${board}:${all}:${nnue}" in
-    large-allvars:large:yes:*|large-allvars:very-large:yes:*|large-allvars:huge:yes:*|very-large-allvars:very-large:yes:*|very-large-allvars:huge:yes:*|large:large:*:*|large:very-large:*:*|large:huge:*:*|normal:normal:*:*) return 0 ;;
-    very-large-nnue:very-large:yes:yes|very-large-nnue:huge:yes:yes) return 0 ;;
+  case "${role}:${board}:${nnue}" in
+    large:large:*|large:very-large:*|large:huge:*|very-large:very-large:*|very-large:huge:*|normal:normal:*) return 0 ;;
+    very-large-nnue:very-large:yes|very-large-nnue:huge:yes) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -60,20 +59,18 @@ engine_profile_has_role() {
 validate_engines() {
   local primary="$1" candidate stale=0 primary_profile role index=0
   primary_profile=$(fsx_build_recorded_profile "$ROOT_DIR" "$primary")
-  if [[ ";${primary_profile};" != *";board=large;"* && ";${primary_profile};" != *";board=very-large;"* && ";${primary_profile};" != *";board=huge;"* ]] \
-      || [[ ";${primary_profile};" != *";all=yes;"* ]]; then
-    echo "primary engine must have a recorded large-board all-variant profile: ${primary}" >&2
+  if [[ ";${primary_profile};" != *";board=large;"* && ";${primary_profile};" != *";board=very-large;"* && ";${primary_profile};" != *";board=huge;"* ]]; then
+    echo "primary engine must have a recorded large-board profile: ${primary}" >&2
     return 2
   fi
   local candidates=(
     "${primary}"
     "${VLB_ENGINE:-${ROOT_DIR}/src/stockfish-vlb}"
-    "${LARGE_ENGINE:-${ROOT_DIR}/src/stockfish-large}"
     "${NORMAL_ENGINE:-${ROOT_DIR}/src/stockfish}"
   )
 
   for candidate in "${candidates[@]}"; do
-    case $index in 0) role=large-allvars ;; 1) role=very-large-nnue ;; 2) role=large ;; *) role=normal ;; esac
+    case $index in 0) role=large ;; 1) role=very-large-nnue ;; *) role=normal ;; esac
     ((index += 1))
     [[ "${candidate}" == /* ]] || candidate="${ROOT_DIR}/${candidate}"
     if [[ ! -x "${candidate}" ]]; then
@@ -98,8 +95,7 @@ validate_engines() {
     echo "rebuild the named regression binaries before starting the suite:" >&2
     echo "  tests/build.sh ARCH=x86-64-modern EXE=stockfish" >&2
     echo "  tests/build.sh ARCH=x86-64-modern largeboards=yes EXE=stockfish-large" >&2
-    echo "  tests/build.sh ARCH=x86-64-modern largeboards=yes verylargeboards=yes all=yes nnue=yes EXE=stockfish-vlb" >&2
-    echo "  tests/build.sh ARCH=x86-64-modern largeboards=yes all=yes EXE=stockfish-allvars" >&2
+    echo "  tests/build.sh ARCH=x86-64-modern largeboards=yes verylargeboards=yes nnue=yes EXE=stockfish-vlb" >&2
     return 2
   fi
 }
@@ -255,7 +251,7 @@ acquire_start_lock() {
 }
 
 start_run() {
-  local engine=${1:-src/stockfish-allvars} run_id run_dir pid
+  local engine=${1:-src/stockfish-large} run_id run_dir pid
   local vlb_engine large_engine normal_engine lock_dir="${STATE_DIR}/start.lock"
   acquire_start_lock
   if [[ "${engine}" != /* ]]; then

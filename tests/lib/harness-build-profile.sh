@@ -10,8 +10,8 @@ trap 'rm -rf "${fixture}"' EXIT
 mkdir -p "${fixture}/src"
 printf 'all:\n\t@:\n' >"${fixture}/src/Makefile"
 printf '# board selector fixture\n' >"${fixture}/src/board-size.mk"
-printf '#!/usr/bin/env sh\nexit 0\n' >"${fixture}/src/stockfish-allvars"
-chmod +x "${fixture}/src/stockfish-allvars"
+printf '#!/usr/bin/env sh\nexit 0\n' >"${fixture}/src/stockfish-large"
+chmod +x "${fixture}/src/stockfish-large"
 
 has_build_arg() {
   local expected="$1" arg
@@ -23,24 +23,27 @@ has_build_arg() {
 
 check_profile() {
   local profile="$1" expected_debug="$2" expected_optimize="$3"
-  fsx_build_write_signature "${fixture}" "${fixture}/src/stockfish-allvars" \
+  fsx_build_write_signature "${fixture}" "${fixture}/src/stockfish-large" \
     fixture "${profile}"
-  fsx_harness_init "${fixture}/src/stockfish-allvars" "${fixture}"
+  fsx_harness_init "${fixture}/src/stockfish-large" "${fixture}"
   has_build_arg ARCH=x86-64-modern
   has_build_arg "debug=${expected_debug}"
   has_build_arg "optimize=${expected_optimize}"
+  ! has_build_arg "all=yes"
+  ! has_build_arg "all=no"
+  [[ " ${FSX_HARNESS_CXX_DEFS[*]} " != *' -DALLVARS '* ]]
 }
 
 check_profile \
-  'arch=x86-64-modern;board=large;all=yes;nnue=yes;debug=yes;optimize=no;compiler=g++;comp=native' \
+  'arch=x86-64-modern;board=large;nnue=yes;debug=yes;optimize=no;compiler=g++;comp=native' \
   yes no
 check_profile \
-  'arch=x86-64-modern;board=large;all=yes;nnue=yes;debug=no;optimize=yes;compiler=g++;comp=native' \
+  'arch=x86-64-modern;board=large;nnue=yes;debug=no;optimize=yes;compiler=g++;comp=native' \
   no yes
 
-cp "${fixture}/src/stockfish-allvars" "${fixture}/src/stockfish-huge"
+cp "${fixture}/src/stockfish-large" "${fixture}/src/stockfish-huge"
 fsx_build_write_signature "${fixture}" "${fixture}/src/stockfish-huge" fixture \
-  'arch=x86-64-modern;board=huge;all=yes;nnue=no;debug=yes;optimize=no;compiler=g++;comp=native'
+  'arch=x86-64-modern;board=huge;nnue=no;debug=yes;optimize=no;compiler=g++;comp=native'
 fsx_harness_init "${fixture}/src/stockfish-huge" "${fixture}"
 has_build_arg ARCH=x86-64-modern
 has_build_arg hugeboards=yes
@@ -48,20 +51,12 @@ has_build_arg EXE=stockfish-huge
 has_build_arg debug=yes
 has_build_arg optimize=no
 [[ " ${FSX_HARNESS_CXX_DEFS[*]} " == *' -DBOARD_BITS=512 '* ]]
-
-# A recorded all=no profile must stay all=no: harness objects have to match
-# the tested executable, not the filename default.
-fsx_build_write_signature "${fixture}" "${fixture}/src/stockfish-huge" fixture \
-  'arch=x86-64-modern;board=huge;all=no;nnue=no;debug=yes;optimize=no;compiler=g++;comp=native'
-fsx_harness_init "${fixture}/src/stockfish-huge" "${fixture}"
-has_build_arg all=no
-has_build_arg nnue=no
 [[ " ${FSX_HARNESS_CXX_DEFS[*]} " != *' -DALLVARS '* ]]
 
-cp "${fixture}/src/stockfish-allvars" "${fixture}/custom-avx512"
+cp "${fixture}/src/stockfish-large" "${fixture}/custom-avx512"
 for bits in 64 128 256 512; do
   fsx_build_write_signature "$fixture" "$fixture/custom-avx512" fixture \
-    "arch=x86-64-modern;board=$(fsx_board_family "$bits");all=yes;nnue=no;debug=yes;optimize=no"
+    "arch=x86-64-modern;board=$(fsx_board_family "$bits");nnue=no;debug=yes;optimize=no"
   fsx_harness_init "$fixture/custom-avx512" "$fixture"
   case "$bits" in
     128) has_build_arg largeboards=yes ;;
@@ -109,7 +104,7 @@ export HARNESS_CXX_LOG="${fixture}/link-args.log"
 for bits in 128 256 512; do
   family=$(fsx_board_family "$bits")
   fsx_build_write_signature "$fixture" "$fixture/custom-avx512" fixture \
-    "arch=x86-64-modern;board=$family;all=yes;nnue=no;debug=yes;optimize=no"
+    "arch=x86-64-modern;board=$family;nnue=no;debug=yes;optimize=no"
   CXX="${fixture}/fake-cxx" fsx_harness_init "$fixture/custom-avx512" "$fixture"
   FSX_HARNESS_CXX="${fixture}/fake-cxx"
   FSX_HARNESS_OBJ_FILES=("${fixture}/src/harness.o")

@@ -42,18 +42,6 @@ namespace Stockfish {
 
 class Thread {
 
-  // Positions can share a Thread object across the UCI and search threads.
-  // Keep move buffers local to their owning OS thread to avoid racing the pool.
-  struct MoveBufferPool {
-    std::vector<std::unique_ptr<ExtMove[]>> owned;
-    std::vector<ExtMove*> available;
-  };
-
-  static MoveBufferPool& move_buffer_pool() {
-    static thread_local MoveBufferPool pool;
-    return pool;
-  }
-
   std::mutex mutex;
   std::condition_variable cv;
   size_t idx;
@@ -95,22 +83,6 @@ public:
   CapturePieceToHistory captureHistory;
   ContinuationHistory continuationHistory[2][2];
   Score trend;
-
-  ExtMove* acquire_buffer() {
-    auto& pool = move_buffer_pool();
-    if (pool.available.empty()) {
-      pool.owned.push_back(std::make_unique<ExtMove[]>(MOVEGEN_OVERFLOW_CAPACITY));
-      return pool.owned.back().get();
-    }
-    ExtMove* b = pool.available.back();
-    pool.available.pop_back();
-    return b;
-  }
-
-  void release_buffer(ExtMove* b) {
-    if (b)
-      move_buffer_pool().available.push_back(b);
-  }
 };
 
 

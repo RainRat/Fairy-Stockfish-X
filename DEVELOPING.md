@@ -20,7 +20,8 @@ Use these flags when you need them:
 - `largeboards=yes` for boards up to 12x10 (e.g. Shogi, Xiangqi).
 - `verylargeboards=yes` for boards up to 16x16.
 - `hugeboards=yes` for Huge boards (HB), up to 22x22 (files A–V, ranks 1–22).
-- `all=yes` to include all remaining variants.
+
+All variants for the selected board tier are enabled by default (`all=yes` and `all=no` are deprecated no-ops).
 
 For example:
 
@@ -33,10 +34,8 @@ The default build supports boards up to 8x8. `largeboards=yes` supports 12x10,
 Boolean options for board size must agree. Very-large and huge builds
 share multiword operations and generic rider geometry. Both disable magic
 tables and PEXT. Huge builds use wider evaluation scores for dense
-positions. Composed movegen on 22x22 can need tens of thousands of move
-entries, so the huge test build uses `all=yes` for
-the larger move lists; the base huge buffer already covers drop variants at
-that size.
+positions. Move buffers grow dynamically from `DEFAULT_MOVE_BUFFER_CAPACITY`
+(`4096`), so composed movegen on 22x22 is supported out of the box.
 Keep the very-large tier for existing variants. The huge executable uses more
 memory for geometry and search-history tables, even when it searches a smaller board.
 
@@ -52,7 +51,7 @@ also accept `-DLARGEBOARDS`, `-DVERY_LARGE_BOARDS`, or `-DHUGEBOARDS`.
 The compiler rejects conflicting capacity macros.
 
 ```bash
-tests/build.sh ARCH=x86-64-modern hugeboards=yes all=yes EXE=stockfish-huge
+tests/build.sh ARCH=x86-64-modern hugeboards=yes EXE=stockfish-huge
 python3 tests/board-expansion.py src/stockfish-huge
 python3 tests/huge-board-placement.py src/stockfish-huge
 bash tests/board-size-options.sh
@@ -79,8 +78,8 @@ dependencies, and unchanged builds.
 
 `bash tests/huge-movegen.sh` runs combined-route, free-drop, and arrow-wall
 tests under ASan and UBSan. It checks both move generation and move picking.
-Some cases exceed `MAX_MOVES`; the test does not increase the existing
-overflow capacities. The Windows MSVC workflow checks both multiword widths,
+Some cases exceed `DEFAULT_MOVE_BUFFER_CAPACITY` (`4096`) and exercise dynamic
+move-buffer growth. The Windows MSVC workflow checks both multiword widths,
 table and hardware popcount, and engine builds.
 CI runs the full ASan/UBSan stress build with GCC. Both GCC and Clang run the
 Huge debug engine checks and the independent UBSan arithmetic tests.
@@ -110,11 +109,11 @@ are deferred to a possible future PR.
 Run these standard checks locally:
 
 ```bash
-tests/build.sh ARCH=x86-64-modern largeboards=yes all=yes EXE=stockfish-allvars
-src/stockfish-allvars check src/variants.ini
-bash tests/fast-regression.sh src/stockfish-allvars
-tests/protocol.sh src/stockfish-allvars
-tests/perft.sh all src/stockfish-allvars
+tests/build.sh ARCH=x86-64-modern largeboards=yes EXE=stockfish-large
+src/stockfish-large check src/variants.ini
+bash tests/fast-regression.sh src/stockfish-large
+tests/protocol.sh src/stockfish-large
+tests/perft.sh all src/stockfish-large
 ```
 
 Build the named binaries with the wrapper before the detached full regression:
@@ -122,8 +121,7 @@ Build the named binaries with the wrapper before the detached full regression:
 ```sh
 tests/build.sh ARCH=x86-64-modern EXE=stockfish
 tests/build.sh ARCH=x86-64-modern largeboards=yes EXE=stockfish-large
-tests/build.sh ARCH=x86-64-modern largeboards=yes verylargeboards=yes all=yes nnue=yes EXE=stockfish-vlb
-tests/build.sh ARCH=x86-64-modern largeboards=yes all=yes EXE=stockfish-allvars
+tests/build.sh ARCH=x86-64-modern largeboards=yes verylargeboards=yes nnue=yes EXE=stockfish-vlb
 ```
 
 `tests/run.sh fast` runs the registered fast suites. `tests/fast-regression.sh` is a compatibility wrapper for the same command.

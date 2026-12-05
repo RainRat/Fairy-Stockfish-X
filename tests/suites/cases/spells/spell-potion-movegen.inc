@@ -201,28 +201,26 @@ static void test_persistent_jump_and_short_cast() {
 
 template<GenType Type>
 static void expect_unique_generation(const Position& pos, const char* label) {
-    // Heap-allocated: two MOVEGEN_OVERFLOW_CAPACITY buffers exceed the default
-    // 8 MiB stack on VERY_LARGE_BOARDS builds (MAX_MOVES=65536).
-    auto moves = std::make_unique<ExtMove[]>(MOVEGEN_OVERFLOW_CAPACITY);
-    const ExtMove* end = generate<Type>(pos, moves.get());
+    MoveBuffer moves(DEFAULT_MOVE_BUFFER_CAPACITY);
+    const size_t endOffset = generate<Type>(pos, moves, 0);
     std::set<Move> seen;
-    for (const ExtMove* it = moves.get(); it != end; ++it)
+    for (const ExtMove* it = moves.data(); it != moves.data() + endOffset; ++it)
         expect(seen.insert(it->move).second, label);
 }
 
 template<GenType Type>
 static void expect_split_potion_generation_matches(const Position& pos, const char* label) {
-    auto complete = std::make_unique<ExtMove[]>(MOVEGEN_OVERFLOW_CAPACITY);
-    auto split = std::make_unique<ExtMove[]>(MOVEGEN_OVERFLOW_CAPACITY);
-    const ExtMove* completeEnd = generate<Type>(pos, complete.get());
-    ExtMove* baseEnd = generate_without_potions<Type>(pos, split.get());
-    const ExtMove* splitEnd = append_potions<Type>(pos, split.get(), baseEnd);
+    MoveBuffer complete(DEFAULT_MOVE_BUFFER_CAPACITY);
+    MoveBuffer split(DEFAULT_MOVE_BUFFER_CAPACITY);
+    const size_t completeEnd = generate<Type>(pos, complete, 0);
+    const size_t baseEnd = generate_without_potions<Type>(pos, split, 0);
+    const size_t splitEnd = append_potions<Type>(pos, split, 0, baseEnd);
 
     std::set<std::string> completeMoves;
     std::set<std::string> splitMoves;
-    for (const ExtMove* move = complete.get(); move != completeEnd; ++move)
+    for (const ExtMove* move = complete.data(); move != complete.data() + completeEnd; ++move)
         completeMoves.insert(UCI::move(pos, *move));
-    for (const ExtMove* move = split.get(); move != splitEnd; ++move)
+    for (const ExtMove* move = split.data(); move != split.data() + splitEnd; ++move)
         splitMoves.insert(UCI::move(pos, *move));
     expect(completeMoves == splitMoves, label);
 }
@@ -344,13 +342,12 @@ static void test_freeze_move_picker_prunes_dominated_targets() {
     expect(legalMoves.contains(dominated) && legalMoves.contains(retained),
            "freeze dominance changed the complete legal move list");
 
-    // Heap-allocated: see expect_unique_generation above.
-    auto split = std::make_unique<ExtMove[]>(MOVEGEN_OVERFLOW_CAPACITY);
-    ExtMove* baseEnd = generate_without_potions<QUIETS>(pos, split.get());
-    const ExtMove* prunedEnd = append_potions<QUIETS>(pos, split.get(), baseEnd, true);
+    MoveBuffer split(DEFAULT_MOVE_BUFFER_CAPACITY);
+    const size_t baseEnd = generate_without_potions<QUIETS>(pos, split, 0);
+    const size_t prunedEnd = append_potions<QUIETS>(pos, split, 0, baseEnd, true);
     bool foundDominated = false;
     bool foundRetained = false;
-    for (const ExtMove* move = baseEnd; move != prunedEnd; ++move)
+    for (const ExtMove* move = split.data() + baseEnd; move != split.data() + prunedEnd; ++move)
     {
         foundDominated |= move->move == dominated;
         foundRetained |= move->move == retained;

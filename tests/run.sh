@@ -36,31 +36,30 @@ declare -A SUITE_PREREQS=(
   [spells]=engine,objects
 )
 declare -A SUITE_ENGINE_ROLE=(
-  [config]=large-allvars [movement]=large-allvars [royal-legality]=large-allvars
-  [captures-effects]=large-allvars [promotion-drops]=large-allvars
-  [state-transitions]=large-allvars [notation-protocol]=large-allvars
-  [variants-smoke]=large-allvars [search-evaluation]=large-allvars [spells]=large-allvars
+  [config]=large [movement]=large [royal-legality]=large
+  [captures-effects]=large [promotion-drops]=large
+  [state-transitions]=large [notation-protocol]=large
+  [variants-smoke]=large [search-evaluation]=large [spells]=large
 )
 # Auxiliary roles are consumed directly by cases, not just by the main engine.
 declare -A SUITE_AUX_ROLES=(
-  [movement]=very-large-allvars [variants-smoke]=large,normal,very-large-allvars
-  [search-evaluation]=very-large-allvars
+  [movement]=very-large [variants-smoke]=normal,very-large
+  [search-evaluation]=very-large
 )
 
 ALL_SUITES=(config movement royal-legality captures-effects promotion-drops state-transitions notation-protocol variants-smoke search-evaluation spells)
 FAST_SUITES=(config movement royal-legality captures-effects promotion-drops state-transitions notation-protocol variants-smoke spells)
 
 default_engine() {
-    echo "${ROOT_DIR}/src/stockfish-allvars"
+    echo "${ROOT_DIR}/src/stockfish-large"
 }
 
 check_named_engine_artifact() {
-    local engine="$1" profile expected_board expected_all
+    local engine="$1" profile expected_board
     case "$engine" in
-        "${ROOT_DIR}/src/stockfish-large") expected_board=large; expected_all="" ;;
-        "${ROOT_DIR}/src/stockfish-allvars") expected_board=large; expected_all=yes ;;
-        "${ROOT_DIR}/src/stockfish-vlb") expected_board=very-large; expected_all=yes ;;
-        "${ROOT_DIR}/src/stockfish-huge") expected_board=huge; expected_all="" ;;
+        "${ROOT_DIR}/src/stockfish-large") expected_board=large ;;
+        "${ROOT_DIR}/src/stockfish-vlb") expected_board=very-large ;;
+        "${ROOT_DIR}/src/stockfish-huge") expected_board=huge ;;
         *) return 0 ;;
     esac
     [[ -x "$engine" ]] || return 0
@@ -71,8 +70,7 @@ check_named_engine_artifact() {
         return 1
     fi
     profile=$(fsx_build_recorded_profile "$ROOT_DIR" "$engine")
-    if [[ ";${profile};" != *";board=${expected_board};"* ]] \
-        || { [[ -n "$expected_all" ]] && [[ ";${profile};" != *";all=${expected_all};"* ]]; }; then
+    if [[ ";${profile};" != *";board=${expected_board};"* ]]; then
         echo "engine profile does not match its named role: $engine; rebuild it with tests/build.sh" >&2
         return 1
     fi
@@ -90,13 +88,17 @@ check_named_engines() {
         || " ${SUITES_TO_RUN[*]} " == *" variants-smoke "* \
         || " ${SUITES_TO_RUN[*]} " == *" search-evaluation "* ]]; then
         auxiliary=$(normalize_engine "${VLB_ENGINE:-${ROOT_DIR}/src/stockfish-vlb}")
-        check_engine_role "$auxiliary" very-large-allvars
+        check_engine_role "$auxiliary" very-large
         [[ ! -x "$auxiliary" ]] || check_engine_freshness "$auxiliary"
     fi
     if [[ " ${SUITES_TO_RUN[*]} " == *" variants-smoke "* ]]; then
-        auxiliary=$(normalize_engine "${LARGE_ENGINE:-${ROOT_DIR}/src/stockfish-large}")
-        check_engine_role "$auxiliary" large
-        [[ ! -x "$auxiliary" ]] || check_engine_freshness "$auxiliary"
+        if [[ -n "${LARGE_ENGINE:-}" ]]; then
+            auxiliary=$(normalize_engine "${LARGE_ENGINE}")
+            if [[ "$auxiliary" != "$1" ]]; then
+                check_engine_role "$auxiliary" large
+                [[ ! -x "$auxiliary" ]] || check_engine_freshness "$auxiliary"
+            fi
+        fi
         auxiliary=$(normalize_engine "${NORMAL_ENGINE:-${ROOT_DIR}/src/stockfish}")
         check_engine_role "$auxiliary" normal
         [[ ! -x "$auxiliary" ]] || check_engine_freshness "$auxiliary"
@@ -118,8 +120,8 @@ check_engine() {
     actual=$(fsx_engine_family "$ROOT_DIR" "$engine")
     if (( $(fsx_board_bits "$actual") < $(fsx_board_bits "$expected") )) && [[ "${FSX_ALLOW_SMALL_BOARD:-0}" != 1 ]]; then
         if [[ "$expected" == large ]]; then
-            echo "${suite} requires a large-board all-variant engine; got ${engine} (${actual})." >&2
-            echo "build with: tests/build.sh ARCH=x86-64-modern largeboards=yes all=yes EXE=stockfish-allvars" >&2
+            echo "${suite} requires a large-board engine; got ${engine} (${actual})." >&2
+            echo "build with: tests/build.sh ARCH=x86-64-modern largeboards=yes EXE=stockfish-large" >&2
         else
             echo "${suite} requires a ${expected}-board engine; got ${engine} (${actual})" >&2
         fi
@@ -129,7 +131,7 @@ check_engine() {
 }
 
 check_engine_role() {
-    local engine="$1" role="$2" profile board all
+    local engine="$1" role="$2" profile board
     [[ "${FSX_TEST_PROFILE}" == portable ]] && return 0
     if [[ ! -x "$engine" ]]; then
         if [[ "${FSX_ALLOW_SMALL_BOARD:-0}" == 1 ]]; then
@@ -140,14 +142,12 @@ check_engine_role() {
     fi
     profile=$(fsx_build_recorded_profile "$ROOT_DIR" "$engine")
     board="${profile#*board=}"; board="${board%%;*}"
-    all="${profile#*all=}"; all="${all%%;*}"
-    case "$role:$board:$all" in
-        large-allvars:large:yes|large-allvars:very-large:yes|large-allvars:huge:yes|very-large-allvars:very-large:yes|very-large-allvars:huge:yes|large:large:*|large:very-large:*|large:huge:*|normal:normal:*) ;;
+    case "$role:$board" in
+        large:large|large:very-large|large:huge|very-large:very-large|very-large:huge|normal:normal) ;;
         *)
             echo "required engine role ${role} does not match ${engine} (recorded profile: ${profile:-unverified})." >&2
             case "$role" in
-                large-allvars) echo "build with: tests/build.sh ARCH=x86-64-modern largeboards=yes all=yes EXE=stockfish-allvars" >&2 ;;
-                very-large-allvars) echo "build with: tests/build.sh ARCH=x86-64-modern largeboards=yes verylargeboards=yes all=yes EXE=stockfish-vlb" >&2 ;;
+                very-large) echo "build with: tests/build.sh ARCH=x86-64-modern largeboards=yes verylargeboards=yes EXE=stockfish-vlb" >&2 ;;
                 large) echo "build with: tests/build.sh ARCH=x86-64-modern largeboards=yes EXE=stockfish-large" >&2 ;;
                 normal) echo "build with: tests/build.sh ARCH=x86-64-modern EXE=stockfish" >&2 ;;
             esac

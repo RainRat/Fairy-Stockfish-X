@@ -160,7 +160,7 @@ public:
                                            Move,
                                            const Move*,
                                            int);
-  ~MovePicker();
+  ~MovePicker() = default;
   Move next_move(bool skipQuiets = false);
 
 private:
@@ -170,11 +170,10 @@ private:
   bool is_useless_potion(Move m) const;
   void ensure_move_list_storage();
   template<GenType Type>
-  bool resume_deferred_potions(ExtMove* appendBegin, ExtMove* baseEnd, bool& deferred);
+  bool resume_deferred_potions(size_t appendBeginOffset, size_t baseEndOffset, bool& deferred);
   ExtMove* prune_useless_potions(ExtMove* begin, ExtMove* end) const;
   ExtMove* begin() { return cur; }
   ExtMove* end() { return endMoves; }
-  static constexpr int MOVE_PICK_OVERFLOW_CAPACITY = MAX_MOVES * 4;
 
   const Position& pos;
   const ButterflyHistory* mainHistory;
@@ -189,25 +188,20 @@ private:
   Value threshold;
   Depth depth;
   int ply;
+  MoveBuffer moveBuffer;
   ExtMove* moveList = nullptr;
-  ExtMove* quietListBegin = nullptr;
-  ExtMove* captureBaseEnd = nullptr;
-  ExtMove* quietBaseEnd = nullptr;
-  ExtMove* evasionBaseEnd = nullptr;
-  ExtMove* qcaptureBaseEnd = nullptr;
-  ExtMove* qcheckBaseEnd = nullptr;
+  size_t endBadCapturesOffset = 0;
+  size_t quietListBeginOffset = 0;
+  size_t captureBaseEndOffset = 0;
+  size_t quietBaseEndOffset = 0;
+  size_t evasionBaseEndOffset = 0;
+  size_t qcaptureBaseEndOffset = 0;
+  size_t qcheckBaseEndOffset = 0;
   bool capturePotionsDeferred = false;
   bool quietPotionsDeferred = false;
   bool evasionPotionsDeferred = false;
   bool qcapturePotionsDeferred = false;
   bool qcheckPotionsDeferred = false;
-#ifdef USE_HEAP_INSTEAD_OF_STACK_FOR_MOVE_LIST
-  Thread* thread = nullptr;
-  ExtMove* baseMoveList = nullptr;
-  std::unique_ptr<ExtMove[]> moveListPtr;
-#else
-  ExtMove moves[MOVE_PICK_OVERFLOW_CAPACITY];
-#endif
 };
 
 } // namespace Stockfish

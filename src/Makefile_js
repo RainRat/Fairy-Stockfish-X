@@ -28,9 +28,14 @@ CXXFLAGS += --bind -DNNUE_EMBEDDING_OFF -DNO_THREADS -std=c++17 -Wall $(EXTRACXX
 
 largeboards = yes
 verylargeboards = no
-all = yes
 optimize = yes
 debug = no
+
+ifeq ($(MAKELEVEL),0)
+ifneq ($(filter command line environment environment override,$(origin all)),)
+  $(warning Build option 'all=$(all)' is deprecated and has no effect; all variants for the selected board tier are now enabled by default.)
+endif
+endif
 
 ### Debugging
 ifeq ($(debug),no)
@@ -56,11 +61,6 @@ endif
 ifeq ($(boardbits),512)
 	# SAN and rule probes keep Position/StateInfo copies on the stack.
 	CXXFLAGS += -s TOTAL_STACK=8MB -s STACK_OVERFLOW_CHECK=2
-endif
-
-# Enable all variants, even heavyweight ones like duck and amazons
-ifneq ($(all),no)
-	CXXFLAGS += -DALLVARS
 endif
 
 ### Compile as ES6/ES2015 module

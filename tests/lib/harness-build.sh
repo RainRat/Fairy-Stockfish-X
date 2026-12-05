@@ -5,13 +5,11 @@
 #
 # Harness object mappings (board family for compiled test objects; the
 # engine binary profiles themselves are verified by tests/run.sh and
-# tests/regression-runner.sh, e.g. stockfish-large is board=large/all=no and
-# stockfish-allvars is board=large/all=yes/nnue=no while the harnesses below
-# build objects with all=yes and, for allvars/vlb, nnue=yes for NNUE paths):
-#   stockfish       normal board, standard variants
-#   stockfish-large large board, all variants (objects)
-#   stockfish-allvars large board, all variants, NNUE-enabled objects
-#   stockfish-vlb   very-large board, all variants, NNUE-enabled objects
+# tests/regression-runner.sh; harnesses below enable NNUE objects for
+# large/vlb):
+#   stockfish       normal board, standard/all variants
+#   stockfish-large large board, NNUE-enabled objects
+#   stockfish-vlb   very-large board, NNUE-enabled objects
 # Recorded profiles also support custom engine names and carry their
 # ARCH/debug/optimize flags into the harness objects. Unrecorded custom names
 # reuse the existing position.o probe; their objects are owned by the caller.
@@ -69,7 +67,7 @@ fsx_harness_source_tree_signature() {
 
 fsx_harness_init() {
   local engine="$1" root_dir="$2" family bits
-  local recorded_profile field arch=x86-64 all=no nnue=no
+  local recorded_profile field arch=x86-64 nnue=no
   local debug="" optimize="" position_symbols
 
   FSX_HARNESS_ROOT_DIR="$root_dir"
@@ -81,13 +79,12 @@ fsx_harness_init() {
   FSX_HARNESS_BUILD_EXE=""
   FSX_HARNESS_KNOWN_ENGINE_CONFIG=false
 
-  # Named harness roles exercise all variants and NNUE paths where required.
+  # Named harness roles exercise NNUE paths where required.
   case "$FSX_HARNESS_ENGINE_BASENAME" in
     stockfish) FSX_HARNESS_BUILD_EXE=stockfish ;;
-    stockfish-allvars*) FSX_HARNESS_BUILD_EXE=stockfish-allvars; all=yes; nnue=yes ;;
-    stockfish-large*) FSX_HARNESS_BUILD_EXE=stockfish-large; all=yes ;;
-    stockfish-vlb*) FSX_HARNESS_BUILD_EXE=stockfish-vlb; all=yes; nnue=yes ;;
-    stockfish-huge*) FSX_HARNESS_BUILD_EXE=${FSX_HARNESS_ENGINE_BASENAME%%-nnue*}; all=yes ;;
+    stockfish-large*) FSX_HARNESS_BUILD_EXE=stockfish-large; nnue=yes ;;
+    stockfish-vlb*) FSX_HARNESS_BUILD_EXE=stockfish-vlb; nnue=yes ;;
+    stockfish-huge*) FSX_HARNESS_BUILD_EXE=${FSX_HARNESS_ENGINE_BASENAME%%-nnue*} ;;
   esac
 
   recorded_profile=$(fsx_build_recorded_profile "$root_dir" "$engine" 2>/dev/null || true)
@@ -98,7 +95,6 @@ fsx_harness_init() {
       arch=*) arch=${field#arch=} ;;
       debug=yes|debug=no) debug=${field#debug=} ;;
       optimize=yes|optimize=no) optimize=${field#optimize=} ;;
-      all=yes|all=no) all=${field#all=} ;;
       nnue=yes|nnue=no) nnue=${field#nnue=} ;;
     esac
   done
@@ -116,22 +112,19 @@ fsx_harness_init() {
       if ! grep -F 'Position::fen(bool, bool, int, ' <<<"$position_symbols" \
           | grep -F 'unsigned long) const' >/dev/null; then
         family=large
-        all=yes
       fi
     fi
-    [[ "$family" == normal ]] || all=yes
   fi
   bits=$(fsx_board_bits "$family")
   FSX_HARNESS_BOARD_BITS=$bits
   FSX_HARNESS_CXX_DEFS+=("-DBOARD_BITS=$bits")
   [[ "$bits" != 128 ]] || FSX_HARNESS_CXX_DEFS+=(-DPRECOMPUTED_MAGICS)
-  [[ "$all" != yes ]] || FSX_HARNESS_CXX_DEFS+=(-DALLVARS)
   if [[ "$FSX_HARNESS_KNOWN_ENGINE_CONFIG" == true ]]; then
     case "$family" in
-      large) FSX_HARNESS_BUILD_ARGS=("ARCH=$arch" largeboards=yes "all=$all" "nnue=$nnue" "EXE=$FSX_HARNESS_BUILD_EXE") ;;
-      very-large) FSX_HARNESS_BUILD_ARGS=("ARCH=$arch" verylargeboards=yes "all=$all" "nnue=$nnue" "EXE=$FSX_HARNESS_BUILD_EXE") ;;
-      huge) FSX_HARNESS_BUILD_ARGS=("ARCH=$arch" hugeboards=yes "all=$all" "nnue=$nnue" "EXE=$FSX_HARNESS_BUILD_EXE") ;;
-      *) FSX_HARNESS_BUILD_ARGS=("ARCH=$arch" largeboards=no "all=$all" "nnue=$nnue" "EXE=$FSX_HARNESS_BUILD_EXE") ;;
+      large) FSX_HARNESS_BUILD_ARGS=("ARCH=$arch" largeboards=yes "nnue=$nnue" "EXE=$FSX_HARNESS_BUILD_EXE") ;;
+      very-large) FSX_HARNESS_BUILD_ARGS=("ARCH=$arch" verylargeboards=yes "nnue=$nnue" "EXE=$FSX_HARNESS_BUILD_EXE") ;;
+      huge) FSX_HARNESS_BUILD_ARGS=("ARCH=$arch" hugeboards=yes "nnue=$nnue" "EXE=$FSX_HARNESS_BUILD_EXE") ;;
+      *) FSX_HARNESS_BUILD_ARGS=("ARCH=$arch" largeboards=no "nnue=$nnue" "EXE=$FSX_HARNESS_BUILD_EXE") ;;
     esac
     [[ -z "$debug" ]] || FSX_HARNESS_BUILD_ARGS+=("debug=$debug")
     [[ -z "$optimize" ]] || FSX_HARNESS_BUILD_ARGS+=("optimize=$optimize")

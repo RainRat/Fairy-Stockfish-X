@@ -611,6 +611,9 @@ struct Variant {
   // only the mover's side is adjudicated. Both sides are still checked at the
   // initial position, which has no mover.
   bool connectionMoverOnly = false;
+  // True when move generation can exceed DEFAULT_MOVE_BUFFER_CAPACITY or uses
+  // multiplicative/wide-board rules that must use the growable MoveSink<true> path.
+  bool checkedMoveBuffer = false;
   int pieceSquareIndex[COLOR_NB][PIECE_NB]{};
   int pieceHandIndex[COLOR_NB][PIECE_NB]{};
   int kingSquareIndex[SQUARE_NB]{};

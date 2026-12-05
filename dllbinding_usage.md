@@ -20,7 +20,7 @@ make -f Makefile_dll EXE=ffish.dll
 
 Notes:
 - The Makefile disables NNUE embedding by default with `-DNNUE_EMBEDDING_OFF`. To embed NNUE in the library, remove that flag and download the `.nnue` file.
-- The build uses `-DLARGEBOARDS -DPRECOMPUTED_MAGICS -DALLVARS` to enable all variants and large boards.
+- The build uses `-DLARGEBOARDS -DPRECOMPUTED_MAGICS` to enable all variants and large boards.
 
 ## Linking in your project
 ### Linux

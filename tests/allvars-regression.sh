@@ -10,7 +10,7 @@ mkdir -p "${ROOT_DIR}/.local/build"
 tmp_dir="$(mktemp -d "${ROOT_DIR}/.local/build/allvars-regression.XXXXXX")"
 trap 'rm -rf "${tmp_dir}"' EXIT
 
-ENGINE="${1:-"${tmp_dir}/stockfish-allvars"}"
+ENGINE="${1:-"${tmp_dir}/stockfish-large"}"
 
 run_step() {
   local label="$1"
@@ -23,7 +23,7 @@ run_step() {
 cd "${ROOT_DIR}"
 
 if [[ $# -eq 0 ]]; then
-  run_step "build all-vars engine" timeout 30m tests/build.sh ARCH=x86-64-modern largeboards=yes all=yes EXE="${ENGINE}"
+  run_step "build large engine" timeout 30m tests/build.sh ARCH=x86-64-modern largeboards=yes EXE="${ENGINE}"
 fi
 run_step "fast regression" timeout 30m bash tests/run.sh fast "${ENGINE}"
 run_step "variant perft" timeout 30m bash tests/perft.sh all "${ENGINE}"

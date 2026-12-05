@@ -21,9 +21,11 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cstddef>
 #include <cstdio>
 #include <memory>
 #include <new>
+#include <type_traits>
 
 #include "types.h"
 
@@ -53,33 +55,60 @@ struct ExtMove {
   operator float() const = delete;
 };
 
-class Thread;
-
+static_assert(std::is_trivially_copyable<ExtMove>::value, "ExtMove must be trivially copyable");
 
 inline bool operator<(const ExtMove& f, const ExtMove& s) {
   return f.value < s.value;
 }
 
-template<GenType>
-ExtMove* generate(const Position& pos, ExtMove* moveList);
+constexpr size_t MOVE_BUFFER_RETENTION_CAP = size_t(DEFAULT_MOVE_BUFFER_CAPACITY) * 4;
+constexpr size_t MAX_MOVE_BUFFER_CAPACITY = size_t(1) << 20;
+
+/// Non-copyable, non-movable RAII lease from the thread-local move buffer pool.
+class MoveBuffer {
+public:
+  MoveBuffer() = default;
+  explicit MoveBuffer(size_t minCapacity) { acquire(minCapacity); }
+  ~MoveBuffer() { release(); }
+
+  MoveBuffer(const MoveBuffer&) = delete;
+  MoveBuffer& operator=(const MoveBuffer&) = delete;
+  MoveBuffer(MoveBuffer&&) = delete;
+  MoveBuffer& operator=(MoveBuffer&&) = delete;
+
+  void acquire(size_t minCapacity = DEFAULT_MOVE_BUFFER_CAPACITY);
+  void release();
+  void grow(size_t minCapacity, size_t usedCount);
+
+  bool acquired() const { return data_ != nullptr; }
+  ExtMove* data() { return data_; }
+  const ExtMove* data() const { return data_; }
+  size_t capacity() const { return capacity_; }
+
+private:
+  void* ownerPool_ = nullptr;
+  size_t slotIndex_ = 0;
+  ExtMove* data_ = nullptr;
+  size_t capacity_ = 0;
+};
 
 template<GenType>
-ExtMove* generate_without_potions(const Position& pos, ExtMove* moveList);
-
-template<> ExtMove* generate<EVASION_CANDIDATES>(const Position&, ExtMove*);
-template<> ExtMove* generate_without_potions<EVASION_CANDIDATES>(const Position&, ExtMove*);
+size_t generate(const Position& pos, MoveBuffer& buffer, size_t startOffset = 0);
 
 template<GenType>
-ExtMove* append_potions(const Position& pos, ExtMove* listBegin, ExtMove* baseEnd,
-                        bool pruneUseless = false);
+size_t generate_without_potions(const Position& pos, MoveBuffer& buffer, size_t startOffset = 0);
+
+template<> size_t generate<EVASION_CANDIDATES>(const Position&, MoveBuffer&, size_t);
+template<> size_t generate_without_potions<EVASION_CANDIDATES>(const Position&, MoveBuffer&, size_t);
+template<> size_t generate<LEGAL>(const Position&, MoveBuffer&, size_t);
+
+template<GenType>
+size_t append_potions(const Position& pos, MoveBuffer& buffer,
+                      size_t listBeginOffset, size_t baseEndOffset,
+                      bool pruneUseless = false);
 
 // Validate one encoded potion move without expanding the complete potion list.
 bool potion_move_pseudo_legal(const Position& pos, Move move);
-
-// Some variant-specific generators (potions, exchanges) can exceed MAX_MOVES.
-// Keep a larger shared capacity so move lists stay in-bounds.
-constexpr int MOVEGEN_OVERFLOW_CAPACITY = MAX_MOVES * 4;
-constexpr size_t moveListSizeOverflow = sizeof(ExtMove) * MOVEGEN_OVERFLOW_CAPACITY;
 
 /// The MoveList struct is a simple wrapper around generate(). It sometimes comes
 /// in handy to use this class instead of the low level generate() function.
@@ -91,34 +120,19 @@ struct MoveList {
   MoveList(MoveList&&) = delete;
   MoveList& operator=(MoveList&&) = delete;
 
-#ifdef USE_HEAP_INSTEAD_OF_STACK_FOR_MOVE_LIST
-    explicit MoveList(const Position& pos);
-    ~MoveList();
-#else
-    explicit MoveList(const Position& pos) : last(generate<T>(pos, moveList))
-    {
-        assert(last - moveList <= MOVEGEN_OVERFLOW_CAPACITY);
-    }
-#endif
-  
-  const ExtMove* begin() const {
-    return moveList;
-  }
-  const ExtMove* end() const { return last; }
-  size_t size() const { return last - begin(); }
+  explicit MoveList(const Position& pos);
+  ~MoveList() = default;
+
+  const ExtMove* begin() const { return buffer.data(); }
+  const ExtMove* end() const { return buffer.data() + count; }
+  size_t size() const { return count; }
   bool contains(Move move) const {
     return std::find(begin(), end(), move) != end();
   }
 
 private:
-#ifdef USE_HEAP_INSTEAD_OF_STACK_FOR_MOVE_LIST
-    Thread* thread;
-    std::unique_ptr<ExtMove[]> moveListPtr;
-    ExtMove* moveList;
-#else
-    ExtMove moveList[MOVEGEN_OVERFLOW_CAPACITY];
-#endif
-    ExtMove* last;
+  MoveBuffer buffer;
+  size_t count = 0;
 };
 
 } // namespace Stockfish

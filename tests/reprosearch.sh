@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 echo "compatibility wrapper: use tests/run.sh suite search-evaluation <engine>" >&2
-ENGINE=${1:-${ROOT_DIR}/src/stockfish-allvars}
+ENGINE=${1:-${ROOT_DIR}/src/stockfish-large}
 source "${ROOT_DIR}/tests/lib/direct-engine.sh"
-fsx_check_direct_engine "${ROOT_DIR}" "${ENGINE}" large-allvars
+fsx_check_direct_engine "${ROOT_DIR}" "${ENGINE}" large
 exec bash "${ROOT_DIR}/tests/suites/cases/search-evaluation/reprosearch.inc" "$@"

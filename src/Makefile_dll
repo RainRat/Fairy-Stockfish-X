@@ -25,8 +25,14 @@ SRCS = ffishdll.cpp benchmark.cpp bitbase.cpp bitboard.cpp endgame.cpp evaluate.
 largeboards ?= yes
 verylargeboards ?= no
 
+ifeq ($(MAKELEVEL),0)
+ifneq ($(filter command line environment environment override,$(origin all)),)
+  $(warning Build option 'all=$(all)' is deprecated and has no effect; all variants for the selected board tier are now enabled by default.)
+endif
+endif
+
 CXXFLAGS ?= -O3 -DNDEBUG
-CXXFLAGS += -std=c++17 -Wall -Wextra -DALLVARS -DNNUE_EMBEDDING_OFF $(EXTRACXXFLAGS)
+CXXFLAGS += -std=c++17 -Wall -Wextra -DNNUE_EMBEDDING_OFF $(EXTRACXXFLAGS)
 include board-size.mk
 ifeq ($(boardbits),128)
   CXXFLAGS += -DPRECOMPUTED_MAGICS

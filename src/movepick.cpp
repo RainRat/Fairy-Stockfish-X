@@ -155,29 +155,9 @@ bool MovePicker::is_qsearch_tt_move(Move m) const {
 }
 
 void MovePicker::ensure_move_list_storage() {
-    if (moveList)
-        return;
-
-#ifdef USE_HEAP_INSTEAD_OF_STACK_FOR_MOVE_LIST
-  thread = pos.this_thread();
-  if (thread)
-      baseMoveList = thread->acquire_buffer();
-  else
-  {
-      moveListPtr = std::make_unique<ExtMove[]>(MOVE_PICK_OVERFLOW_CAPACITY);
-      baseMoveList = moveListPtr.get();
-  }
-  moveList = baseMoveList;
-#else
-  moveList = moves;
-#endif
-}
-
-MovePicker::~MovePicker() {
-#ifdef USE_HEAP_INSTEAD_OF_STACK_FOR_MOVE_LIST
-    if (thread && baseMoveList)
-        thread->release_buffer(baseMoveList);
-#endif
+  if (!moveBuffer.acquired())
+      moveBuffer.acquire();
+  moveList = moveBuffer.data();
 }
 
 /// MovePicker::score() assigns a numerical value to each move in a list, used
@@ -324,14 +304,16 @@ Move MovePicker::select(Pred filter) {
 
 template<GenType Type>
 bool MovePicker::resume_deferred_potions(
-    ExtMove* appendBegin,
-    ExtMove* baseEnd,
+    size_t appendBeginOffset,
+    size_t baseEndOffset,
     bool& deferred) {
   if (deferred)
   {
-      endMoves = append_potions<Type>(pos, appendBegin, baseEnd, true);
-      endMoves = prune_useless_potions(baseEnd, endMoves);
-      cur = baseEnd;
+      size_t endOff = append_potions<Type>(pos, moveBuffer, appendBeginOffset, baseEndOffset, true);
+      moveList = moveBuffer.data();
+      endBadCaptures = moveList + endBadCapturesOffset;
+      cur = moveList + baseEndOffset;
+      endMoves = prune_useless_potions(cur, moveList + endOff);
       if constexpr (Type == CAPTURES || Type == QUIETS || Type == EVASIONS)
           score<Type>();
       deferred = false;
@@ -355,8 +337,9 @@ Move MovePicker::next_move(bool skipQuiets) {
   };
 
   auto assert_move_list_bounds = [&]() {
+      assert(moveList == moveBuffer.data());
       assert(endMoves >= moveList);
-      assert(endMoves - moveList <= MOVE_PICK_OVERFLOW_CAPACITY);
+      assert(size_t(endMoves - moveList) <= moveBuffer.capacity());
       assert(cur >= moveList && cur <= endMoves);
   };
 
@@ -378,9 +361,11 @@ top:
 
   case CAPTURE_INIT:
       ensure_move_list_storage();
+      endBadCapturesOffset = 0;
+      captureBaseEndOffset = generate_without_potions<CAPTURES>(pos, moveBuffer, 0);
+      moveList = moveBuffer.data();
       cur = endBadCaptures = moveList;
-      endMoves = generate_without_potions<CAPTURES>(pos, cur);
-      captureBaseEnd = endMoves;
+      endMoves = moveList + captureBaseEndOffset;
       capturePotionsDeferred = potions_pending();
       assert_move_list_bounds();
 
@@ -390,9 +375,11 @@ top:
 
   case PROBCUT_INIT:
       ensure_move_list_storage();
+      endBadCapturesOffset = 0;
+      captureBaseEndOffset = generate_without_potions<CAPTURES>(pos, moveBuffer, 0);
+      moveList = moveBuffer.data();
       cur = endBadCaptures = moveList;
-      endMoves = generate_without_potions<CAPTURES>(pos, cur);
-      captureBaseEnd = endMoves;
+      endMoves = moveList + captureBaseEndOffset;
       capturePotionsDeferred = potions_pending();
       assert_move_list_bounds();
 
@@ -402,9 +389,11 @@ top:
 
   case QCAPTURE_INIT:
       ensure_move_list_storage();
+      endBadCapturesOffset = 0;
+      qcaptureBaseEndOffset = generate_without_potions<CAPTURES>(pos, moveBuffer, 0);
+      moveList = moveBuffer.data();
       cur = endBadCaptures = moveList;
-      endMoves = generate_without_potions<CAPTURES>(pos, cur);
-      qcaptureBaseEnd = endMoves;
+      endMoves = moveList + qcaptureBaseEndOffset;
       qcapturePotionsDeferred = potions_pending();
       assert_move_list_bounds();
 
@@ -419,7 +408,8 @@ top:
                               true : (*endBadCaptures++ = *cur, false); }))
           return *(cur - 1);
 
-      if (resume_deferred_potions<CAPTURES>(moveList, captureBaseEnd, capturePotionsDeferred))
+      endBadCapturesOffset = size_t(endBadCaptures - moveList);
+      if (resume_deferred_potions<CAPTURES>(0, captureBaseEndOffset, capturePotionsDeferred))
           goto top;
 
       // Prepare the pointers to loop over the refutations array
@@ -446,10 +436,13 @@ top:
       if (!skipQuiets && !(pos.must_capture() && pos.has_capture()))
       {
           ensure_move_list_storage();
-          quietListBegin = endBadCaptures;
-          cur = quietListBegin;
-          endMoves = generate_without_potions<QUIETS>(pos, cur);
-          quietBaseEnd = endMoves;
+          endBadCapturesOffset = moveList ? size_t(endBadCaptures - moveList) : 0;
+          quietListBeginOffset = endBadCapturesOffset;
+          quietBaseEndOffset = generate_without_potions<QUIETS>(pos, moveBuffer, quietListBeginOffset);
+          moveList = moveBuffer.data();
+          endBadCaptures = moveList + endBadCapturesOffset;
+          cur = moveList + quietListBeginOffset;
+          endMoves = moveList + quietBaseEndOffset;
           quietPotionsDeferred = potions_pending();
           assert_move_list_bounds();
 
@@ -467,7 +460,7 @@ top:
                                       && *cur != refutations[2].move;}))
           return *(cur - 1);
 
-      if (!skipQuiets && resume_deferred_potions<QUIETS>(quietListBegin, quietBaseEnd, quietPotionsDeferred))
+      if (!skipQuiets && resume_deferred_potions<QUIETS>(quietListBeginOffset, quietBaseEndOffset, quietPotionsDeferred))
       {
           partial_insertion_sort(cur, endMoves, -3000 * depth);
           goto top;
@@ -475,7 +468,7 @@ top:
 
       // Prepare the pointers to loop over the bad captures
       cur = moveList;
-      endMoves = endBadCaptures;
+      endMoves = moveList + endBadCapturesOffset;
 
       ++stage;
       [[fallthrough]];
@@ -485,9 +478,11 @@ top:
 
   case EVASION_INIT:
       ensure_move_list_storage();
+      endBadCapturesOffset = 0;
+      evasionBaseEndOffset = generate_without_potions<EVASION_CANDIDATES>(pos, moveBuffer, 0);
+      moveList = moveBuffer.data();
       cur = moveList;
-      endMoves = generate_without_potions<EVASION_CANDIDATES>(pos, cur);
-      evasionBaseEnd = endMoves;
+      endMoves = moveList + evasionBaseEndOffset;
       evasionPotionsDeferred = potions_pending();
       assert_move_list_bounds();
 
@@ -499,7 +494,7 @@ top:
       if (Move m = select<Best>([](){ return true; }))
           return m;
 
-      if (resume_deferred_potions<EVASIONS>(moveList, evasionBaseEnd, evasionPotionsDeferred))
+      if (resume_deferred_potions<EVASIONS>(0, evasionBaseEndOffset, evasionPotionsDeferred))
           goto top;
 
       return MOVE_NONE;
@@ -512,7 +507,7 @@ top:
           }))
           return m;
 
-      if (resume_deferred_potions<CAPTURES>(moveList, captureBaseEnd, capturePotionsDeferred))
+      if (resume_deferred_potions<CAPTURES>(0, captureBaseEndOffset, capturePotionsDeferred))
           goto top;
 
       return MOVE_NONE;
@@ -522,7 +517,7 @@ top:
                                     || pos.matches_recapture_square(*cur, recaptureSquare); }))
           return *(cur - 1);
 
-      if (resume_deferred_potions<CAPTURES>(moveList, qcaptureBaseEnd, qcapturePotionsDeferred))
+      if (resume_deferred_potions<CAPTURES>(0, qcaptureBaseEndOffset, qcapturePotionsDeferred))
           goto top;
 
       // If we did not find any move and we do not try checks, we have finished
@@ -534,9 +529,11 @@ top:
 
   case QCHECK_INIT:
       ensure_move_list_storage();
+      endBadCapturesOffset = 0;
+      qcheckBaseEndOffset = generate_without_potions<QUIET_CHECKS>(pos, moveBuffer, 0);
+      moveList = moveBuffer.data();
       cur = moveList;
-      endMoves = generate_without_potions<QUIET_CHECKS>(pos, cur);
-      qcheckBaseEnd = endMoves;
+      endMoves = moveList + qcheckBaseEndOffset;
       qcheckPotionsDeferred = potions_pending();
       assert_move_list_bounds();
 
@@ -547,7 +544,7 @@ top:
       if (Move m = select<Next>([](){ return true; }))
           return m;
 
-      if (resume_deferred_potions<QUIET_CHECKS>(moveList, qcheckBaseEnd, qcheckPotionsDeferred))
+      if (resume_deferred_potions<QUIET_CHECKS>(0, qcheckBaseEndOffset, qcheckPotionsDeferred))
           goto top;
 
       return MOVE_NONE;

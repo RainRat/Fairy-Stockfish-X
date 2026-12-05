@@ -96,10 +96,15 @@ endif
 ### 2.1. General and architecture defaults
 largeboards = no
 verylargeboards = no
-all = no
 precomputedmagics = yes
 nnue = no
 load_net = $(if $(filter $(nnue),yes),net)
+
+ifeq ($(MAKELEVEL),0)
+ifneq ($(filter command line environment environment override,$(origin all)),)
+  $(warning Build option 'all=$(all)' is deprecated and has no effect; all variants for the selected board tier are now enabled by default.)
+endif
+endif
 
 ifeq ($(ARCH),)
    ARCH = x86-64-modern
@@ -313,11 +318,6 @@ endif
 # Embed and enable NNUE
 ifeq ($(nnue),no)
 	CXXFLAGS += -DNNUE_EMBEDDING_OFF
-endif
-
-# Enable all variants, even heavyweight ones like duck and amazons
-ifneq ($(all),no)
-	CXXFLAGS += -DALLVARS
 endif
 
 ifeq ($(COMP),)
@@ -731,11 +731,6 @@ else
 	@echo "Huge boards (HB), up to 22x22:"
 	@echo "make build ARCH=x86-64 COMP=gcc hugeboards=yes"
 	@echo ""
-	@echo "Include all variants (adds Game of the Amazons): "
-	@echo ""
-	@echo "make build ARCH=x86-64 largeboards=yes all=yes"
-	@echo "make build ARCH=x86-64 verylargeboards=yes all=yes"
-	@echo ""
 endif
 
 
@@ -861,7 +856,6 @@ config-sanity: $(load_net)
 	@echo "largeboards: '$(largeboards)'"
 	@echo "verylargeboards: '$(verylargeboards)'"
 	@echo "hugeboards: '$(hugeboards)'"
-	@echo "all: '$(all)'"
 	@echo "precomputedmagics: '$(precomputedmagics)'"
 	@echo "nnue: '$(nnue)'"
 	@echo ""
@@ -893,7 +887,6 @@ config-sanity: $(load_net)
 	@test "$(neon)" = "yes" || test "$(neon)" = "no"
 	@test "$(largeboards)" = "yes" || test "$(largeboards)" = "no"
 	@test "$(verylargeboards)" = "yes" || test "$(verylargeboards)" = "no"
-	@test "$(all)" = "yes" || test "$(all)" = "no"
 	@test "$(precomputedmagics)" = "yes" || test "$(precomputedmagics)" = "no"
 	@test "$(nnue)" = "yes" || test "$(nnue)" = "no"
 	@if [ "$(verylargeboards)" != "no" ] && [ "$(origin largeboards)" != "file" ] && [ "$(largeboards)" = "no" ]; then \

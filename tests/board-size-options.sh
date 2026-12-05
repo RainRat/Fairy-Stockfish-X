@@ -65,6 +65,18 @@ for makefile in Makefile Makefile_js Makefile_dll; do
         [[ " $flags " == *" -DBOARD_BITS=$width "* && " $flags " == *' -DFSX_USER_FLAGS '* ]]
         [[ " $flags " == *' -std=c++17 '* ]]
     done
+    for all_opt in all=yes all=no; do
+        warn_out=$(make -C "$root/src" -f "$makefile" -f "$out/print.mk" print-flags "$all_opt" 2>&1)
+        grep -q "deprecated and has no effect" <<<"$warn_out" || {
+            echo "$makefile $all_opt did not emit deprecation warning" >&2
+            return 1
+        }
+        flags=$(make --no-print-directory -s -C "$root/src" -f "$makefile" -f "$out/print.mk" print-flags "$all_opt" 2>/dev/null)
+        [[ " $flags " != *' -DALLVARS '* ]] || {
+            echo "$makefile $all_opt unexpectedly defined -DALLVARS" >&2
+            return 1
+        }
+    done
 done
 if make --no-print-directory -s -C "$root/src" -f Makefile_dll \
     -f "$out/print.mk" -n print-board-size CXX=false >"$out/dll-pointer-probe.log" 2>&1; then
@@ -84,7 +96,7 @@ printf '#!/bin/sh\nexit 0\n' > "$ROOT_DIR/src/stockfish-avx512"
 for bits in 64 128 256 512; do
     family=$(fsx_board_family "$bits")
     fsx_build_write_signature "$ROOT_DIR" "$ROOT_DIR/src/stockfish-avx512" fixture \
-        "board=$family;all=yes"
+        "board=$family"
     [[ $(fsx_engine_family "$ROOT_DIR" "$ROOT_DIR/src/stockfish-avx512") == "$family" ]]
     [[ $(fsx_board_bits "$family") == "$bits" ]]
 done

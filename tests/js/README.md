@@ -233,7 +233,7 @@ Select the build capacity with these flags:
 
 * `largeboards=yes` supports boards up to 12x10.
 * `verylargeboards=yes` supports boards up to 16x16.
-* `hugeboards=yes` supports boards up to 22x22. Use `all=yes` for the composed move-generation stress coverage on Huge boards.
+* `hugeboards=yes` supports boards up to 22x22.
 
 CI uses the flags above for each build tier. To disable variants with boards larger than 8x8, build with `largeboards=no`.
 

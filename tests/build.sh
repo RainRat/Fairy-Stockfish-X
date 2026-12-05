@@ -9,11 +9,11 @@ show_usage() {
 Usage: tests/build.sh [MAKE_VARIABLE=value ...]
 
 Build an engine binary and record its build profile. Common variables include
-ARCH, COMP, EXE, largeboards, verylargeboards, hugeboards, all, nnue, debug, and optimize.
+ARCH, COMP, EXE, largeboards, verylargeboards, hugeboards, nnue, debug, and optimize.
 
 Examples:
   tests/build.sh ARCH=x86-64-modern
-  tests/build.sh ARCH=x86-64-modern largeboards=yes all=yes EXE=stockfish-allvars
+  tests/build.sh ARCH=x86-64-modern largeboards=yes EXE=stockfish-large
 EOF
 }
 
@@ -44,6 +44,9 @@ for arg in "$@"; do
     case "$arg" in
         EXE=*) EXE="${arg#EXE=}"; EXE_EXPLICIT=1 ;;
         COMP=*) COMPILER_KIND="${arg#COMP=}" ;;
+        all=*)
+            echo "Warning: build option '${arg}' is deprecated and has no effect; all variants for the selected board tier are enabled by default." >&2
+            ;;
     esac
 done
 if (( ! EXE_EXPLICIT )) && [[ "${COMPILER_KIND}" == mingw ]]; then
@@ -69,26 +72,33 @@ verify_build_board_family() {
         return 1
     fi
 
-    local has_shogi=1 has_chu=1 has_hex16=1
+    local has_shogi=1 has_chu=1 has_hex16=1 has_duck=1 has_spell=1 has_amazons=1
     grep -q "var shogi\\([ ,]\\|\$\\)" <<<"${catalog}" || has_shogi=0
     grep -q "var chu_shogi\\([ ,]\\|\$\\)" <<<"${catalog}" || has_chu=0
     grep -q "var hex-16x16\\([ ,]\\|\$\\)" <<<"${catalog}" || has_hex16=0
+    grep -q "var duck\\([ ,]\\|\$\\)" <<<"${catalog}" || has_duck=0
+    grep -q "var spell-chess\\([ ,]\\|\$\\)" <<<"${catalog}" || has_spell=0
+    grep -q "var amazons\\([ ,]\\|\$\\)" <<<"${catalog}" || has_amazons=0
     local fail=""
     case "${board}" in
         very-large|huge)
             (( has_shogi )) || fail="expected shogi in catalog"
             (( has_chu )) || fail="expected chu_shogi in catalog"
             (( has_hex16 )) || fail="expected hex-16x16 in catalog"
+            (( has_duck && has_spell && has_amazons )) || fail="expected duck, spell-chess, and amazons in catalog"
             ;;
         large)
             (( has_shogi )) || fail="expected shogi in catalog"
             (( ! has_chu )) || fail="large binary must skip chu_shogi"
             (( ! has_hex16 )) || fail="non-VLB binary must skip hex-16x16"
+            (( has_duck && has_spell && has_amazons )) || fail="expected duck, spell-chess, and amazons in catalog"
             ;;
         *)
             (( ! has_shogi )) || fail="plain binary must skip shogi"
             (( ! has_chu )) || fail="plain binary must skip chu_shogi"
             (( ! has_hex16 )) || fail="plain binary must skip hex-16x16"
+            (( has_duck && has_spell )) || fail="expected duck and spell-chess in plain catalog"
+            (( ! has_amazons )) || fail="plain binary must skip amazons"
             ;;
     esac
     if [[ -n "${fail}" ]]; then

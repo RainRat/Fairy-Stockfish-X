@@ -152,8 +152,8 @@ void stress() {
     for (Move move : MoveList<LEGAL>(pos)) assert(actual.insert(move_bits(move)).second);
     assert(actual == expected && actual.size() == 37752);
     picker(pos, expected);
-    std::cout << "37752 free drops match independent enumeration and move picker (capacity "
-              << MOVEGEN_OVERFLOW_CAPACITY << ")\n";
+    std::cout << "37752 free drops match independent enumeration and move picker (default capacity "
+              << DEFAULT_MOVE_BUFFER_CAPACITY << ")\n";
 
     for (int y : {2, 8, 14, 20})
         for (int x : {2, 6, 10, 14, 18}) board[y * 22 + x] = 'Q';

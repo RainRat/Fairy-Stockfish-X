@@ -31,7 +31,7 @@ By default, compiling can be very verbose (especially under LTO). Prefer using t
 tests/build.sh ARCH=x86-64-modern
 tests/build.sh ARCH=x86-64-modern largeboards=yes
 tests/build.sh ARCH=x86-64-modern verylargeboards=yes
-tests/build.sh ARCH=x86-64-modern hugeboards=yes all=yes EXE=stockfish-huge
+tests/build.sh ARCH=x86-64-modern hugeboards=yes EXE=stockfish-huge
 tests/build.sh ARCH=x86-64-modern debug=yes optimize=no
 tests/build.sh COMP=mingw
 ```
@@ -41,10 +41,9 @@ tests/build.sh COMP=mingw
 Use `largeboards=yes` for standard large-board variants. Use `verylargeboards=yes` for boards larger than 12x10. `tests/build.sh` records the build configuration and removes old object files when flags change. Run `make clean` only when you build directly with `make -C src`.
 
 Use `hugeboards=yes` (Huge boards / HB) for boards above 16x16, up to 22x22.
-The example adds `all=yes` because the expansion coverage stresses composed
-movegen (compound/hook stress reaching tens of thousands of moves on 22x22),
-which needs the all-tier move lists and features; the base huge buffer already
-covers drop variants at that size. It names `EXE=stockfish-huge` so the huge
+All variants for the selected board tier are enabled by default (`all=yes`/`all=no`
+are deprecated no-ops), and move buffers grow dynamically from
+`DEFAULT_MOVE_BUFFER_CAPACITY` (`4096`). It names `EXE=stockfish-huge` so the huge
 binary sits alongside the other tier binaries instead of overwriting
 `src/stockfish`; both expansion scripts default to that path.
 Run `python3 tests/board-expansion.py src/stockfish-huge`,
@@ -59,8 +58,7 @@ For named binaries used by regression scripts:
 ```sh
 tests/build.sh ARCH=x86-64-modern EXE=stockfish
 tests/build.sh ARCH=x86-64-modern largeboards=yes EXE=stockfish-large
-tests/build.sh ARCH=x86-64-modern largeboards=yes verylargeboards=yes all=yes nnue=yes EXE=stockfish-vlb
-tests/build.sh ARCH=x86-64-modern largeboards=yes all=yes EXE=stockfish-allvars
+tests/build.sh ARCH=x86-64-modern largeboards=yes verylargeboards=yes nnue=yes EXE=stockfish-vlb
 ```
 
 The `nnue=yes` on the very-large-board binary matches the `stockfish-vlb` profile
@@ -108,11 +106,11 @@ See [README.md](README.md#move-notation) for move notation, including drops and 
 From the repository root:
 
 ```sh
-tests/build.sh ARCH=x86-64-modern largeboards=yes all=yes EXE=stockfish-allvars
-src/stockfish-allvars check src/variants.ini
-bash tests/fast-regression.sh src/stockfish-allvars
-tests/protocol.sh src/stockfish-allvars
-tests/perft.sh all src/stockfish-allvars
+tests/build.sh ARCH=x86-64-modern largeboards=yes EXE=stockfish-large
+src/stockfish-large check src/variants.ini
+bash tests/fast-regression.sh src/stockfish-large
+tests/protocol.sh src/stockfish-large
+tests/perft.sh all src/stockfish-large
 ```
 
 Build the named binaries with the wrapper before the detached full regression:
@@ -120,8 +118,7 @@ Build the named binaries with the wrapper before the detached full regression:
 ```sh
 tests/build.sh ARCH=x86-64-modern EXE=stockfish
 tests/build.sh ARCH=x86-64-modern largeboards=yes EXE=stockfish-large
-tests/build.sh ARCH=x86-64-modern largeboards=yes verylargeboards=yes all=yes nnue=yes EXE=stockfish-vlb
-tests/build.sh ARCH=x86-64-modern largeboards=yes all=yes EXE=stockfish-allvars
+tests/build.sh ARCH=x86-64-modern largeboards=yes verylargeboards=yes nnue=yes EXE=stockfish-vlb
 ```
 
 `tests/run.sh fast` runs the registered fast suites directly; `tests/fast-regression.sh` is a compatibility wrapper for it.
@@ -134,17 +131,17 @@ Run large-board tests against a `largeboards=yes` binary. For Python-facing chan
 
 | Changed area | Minimum focused command |
 | --- | --- |
-| `variant.h`, `parser.cpp`, or validation | `tests/run.sh suite config variants-smoke src/stockfish-allvars` |
+| `variant.h`, `parser.cpp`, or validation | `tests/run.sh suite config variants-smoke src/stockfish-large` |
 | `src/variants.ini` only | config plus `variants-smoke`; also JS tests when serialized FEN, pockets, drops, or `startFen` change |
-| royal, checking, evasion, extinction, or castling legality | `tests/run.sh suite royal-legality src/stockfish-allvars` |
-| `movegen.cpp` or general legality | `tests/run.sh suite movement royal-legality src/stockfish-allvars` |
-| Betza, riders, hoppers, regions, or topology | `tests/run.sh suite movement src/stockfish-allvars` |
-| capture effects, blast, rifle, pulling, or swapping | `tests/run.sh suite captures-effects state-transitions src/stockfish-allvars` |
-| promotions, hands, prisons, gating, or drops | `tests/run.sh suite promotion-drops state-transitions src/stockfish-allvars` |
-| `StateInfo`, keys, do/undo, or repetition | `tests/run.sh suite state-transitions src/stockfish-allvars` |
-| notation, FEN, UCI, or XBoard | `tests/run.sh suite notation-protocol src/stockfish-allvars`; also `cd src && JOBS=2 bash ../tests/dll-board-size.sh` and JS tests (`cd src && make -f Makefile_js build && cd ../tests/js && npm test`) when `SAN`, `apiutil.h`, or check-suffix formatting changes |
-| search or evaluation | `tests/run.sh suite search-evaluation src/stockfish-allvars` |
-| spell chess | `tests/run.sh suite spells src/stockfish-allvars` |
+| royal, checking, evasion, extinction, or castling legality | `tests/run.sh suite royal-legality src/stockfish-large` |
+| `movegen.cpp` or general legality | `tests/run.sh suite movement royal-legality src/stockfish-large` |
+| Betza, riders, hoppers, regions, or topology | `tests/run.sh suite movement src/stockfish-large` |
+| capture effects, blast, rifle, pulling, or swapping | `tests/run.sh suite captures-effects state-transitions src/stockfish-large` |
+| promotions, hands, prisons, gating, or drops | `tests/run.sh suite promotion-drops state-transitions src/stockfish-large` |
+| `StateInfo`, keys, do/undo, or repetition | `tests/run.sh suite state-transitions src/stockfish-large` |
+| notation, FEN, UCI, or XBoard | `tests/run.sh suite notation-protocol src/stockfish-large`; also `cd src && JOBS=2 bash ../tests/dll-board-size.sh` and JS tests (`cd src && make -f Makefile_js build && cd ../tests/js && npm test`) when `SAN`, `apiutil.h`, or check-suffix formatting changes |
+| search or evaluation | `tests/run.sh suite search-evaluation src/stockfish-large` |
+| spell chess | `tests/run.sh suite spells src/stockfish-large` |
 | `src/pyffish.cpp`, `apiutil`, or Python/DLL bindings | build the extension, then run `tests/python/test_pyffish_api.py` and `cd src && JOBS=2 bash ../tests/dll-board-size.sh` (plus JS tests when shared `apiutil` / `SAN` formatting changes) |
 | broad/shared change before submission | `tests/run.sh fast`, followed by the detached full regression when warranted |
 
@@ -190,7 +187,7 @@ The movecount command checks the committed fixture; it does not compare against 
 Build the named binaries first. Use the regression runner for long test runs; it keeps all output in a single log file and reports estimated time remaining:
 
 ```sh
-tests/regression-runner.sh start src/stockfish-allvars
+tests/regression-runner.sh start src/stockfish-large
 tests/regression-runner.sh status
 tests/regression-runner.sh wait
 ```
@@ -225,6 +222,7 @@ The fast and full suites keep build files under `.local/build`. Do not delete th
 * Tuple Betza atoms use `PieceInfo::tupleSteps`; do not route long tuple leapers through `Direction` decoding.
 * Betza `U` is the unrestricted universal leaper. Braced `{...}` parameters configure universal hoppers; keep the two concepts and their storage paths distinct.
 * Connection adjudication is mover-only unless the variant can complete the opponent's connection (push/pull/swap/gravity, borrowed drops, blast promotion, type-shared goals, color changes) or uses count-derived goals: a new mechanic that adds, moves, or converts opponent pieces must update `connectionMoverOnly` in `Variant::conclude()`, or opponent wins will be silently missed.
+* Move generation uses a two-tier `MoveSink<Checked>` split (`checkedMoveBuffer` in `Variant::conclude()`): variants without `checkedMoveBuffer` use the unchecked fast path up to `DEFAULT_MOVE_BUFFER_CAPACITY` (`4096`), guarded by a post-call abort. Any new multiplicative or wide-branching move mechanic must update `checkedMoveBuffer` in `Variant::conclude()` and keep `assert(Checked)` in multiplicative loops.
 
 ## Performance and pitfalls
 * Benchmark affected non-chess variants when relevant; prefer `checkers` and `janggi`.
