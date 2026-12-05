@@ -2862,8 +2862,10 @@ Variant* Variant::conclude() {
             const bool standardPawnOnlyPromo = (promoPawns == piece_set(PAWN))
                                             && !cylindrical && !toroidal && !sittuyinPromotion;
             const size_t baseMult = (shogiStylePromotions || pieceDemotion) ? 2 : 1;
+            // Laser extras can combine per piece: stacking 8A + unstacking 8A
+            // + in-place rotations 4A + emitter fire/rotations 5A.
             const size_t fixedExtra = (adjacentSwapMoveTypes != NO_PIECE_SET ? 8 * boardArea : 0)
-                                    + (laserGame ? 17 * boardArea : 0)
+                                    + (laserGame ? 25 * boardArea : 0)
                                     + (selfDestructTypes != NO_PIECE_SET ? boardArea : 0)
                                     + (cambodianMoves ? boardArea + 2 : 0)
                                     + (wallingRule != NO_WALLING && wallOrMove ? boardArea : 0)

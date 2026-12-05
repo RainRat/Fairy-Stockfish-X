@@ -1,3 +1,6 @@
+// This harness verifies by assertion; keep asserts live even when the
+// caller passes -DNDEBUG through CXXFLAGS (see tests/lib/harness-build.sh).
+#undef NDEBUG
 #include <array>
 #include <iostream>
 #include <map>

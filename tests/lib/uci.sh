@@ -261,13 +261,34 @@ fsx_uci_run_persistent() {
       needs_perft=1
     fi
 
+    # The appended isready plus any isready lines inside cmds each produce
+    # a readyok; consume all of them so leftover output cannot desync the
+    # next query on this worker. Count under LC_ALL=C so the whitespace
+    # trim matches the engine tokenizer (ASCII isspace): in UTF-8 locales
+    # bash [[:space:]] also trims e.g. U+2003, which the engine does not
+    # treat as whitespace, and counting such a line would wait forever
+    # for a readyok that never comes.
+    local expected_ready
+    expected_ready=$(
+      export LC_ALL=C
+      ready_n=1
+      while IFS= read -r ready_line || [[ -n "$ready_line" ]]; do
+        ready_line="${ready_line#"${ready_line%%[![:space:]]*}"}"
+        ready_line="${ready_line%"${ready_line##*[![:space:]]}"}"
+        if [[ "$ready_line" == "isready" ]]; then
+          ready_n=$((ready_n + 1))
+        fi
+      done <<< "$cmds"
+      printf '%s' "$ready_n"
+    )
+
     printf 'setoption name UCI_Variant value %s\n%s\nisready\n' "$variant" "$cmds" > "${wdir}/in.fifo"
 
-    local line got_ready=0 got_perft=0
+    local line ready_count=0 got_perft=0
     while IFS= read -t "$timeout_secs" -r line; do
       if [[ "$line" == "readyok" ]]; then
-        got_ready=1
-        if (( ! needs_perft || got_perft )); then
+        ready_count=$((ready_count + 1))
+        if (( ready_count >= expected_ready && (!needs_perft || got_perft) )); then
           break
         fi
         continue
@@ -275,7 +296,7 @@ fsx_uci_run_persistent() {
       printf '%s\n' "$line"
       if (( needs_perft )) && [[ "$line" == "Nodes searched: "* ]]; then
         got_perft=1
-        if (( got_ready )); then
+        if (( ready_count >= expected_ready )); then
           break
         fi
       fi
@@ -286,7 +307,7 @@ fsx_uci_run_persistent() {
       tail -c "+$((err_before + 1))" "${wdir}/err.file" | fsx_uci_filter_stderr
     fi
 
-    if (( ! got_ready || (needs_perft && ! got_perft) )); then
+    if (( ready_count < expected_ready || (needs_perft && ! got_perft) )); then
       fsx_uci_worker_stop "$wdir"
       exit 124
     fi
@@ -366,7 +387,7 @@ fsx_variant_catalog_ensure() {
   local cache_key="${engine}"$'\x1f'"${variant_path}"
 
   if [[ -z "${FSX_VARIANT_CATALOG_LOADED["$cache_key"]:-}" ]]; then
-    local disk_file="" cat_out=""
+    local disk_file="" cat_out="" probe_status=0 catalog_ok=0
     if [[ -n "${FSX_UCI_CACHE_DIR:-}" && -d "${FSX_UCI_CACHE_DIR}" && -f "$variant_path" ]]; then
       local stamp
       stamp=$(printf '%s|%s|%s|%s' "$engine" "$(fsx_uci_file_stamp "$engine")" \
@@ -374,20 +395,36 @@ fsx_variant_catalog_ensure() {
       disk_file="${FSX_UCI_CACHE_DIR}/catalog-${stamp}.txt"
     fi
 
+    # Only a complete probe may be cached, in memory or on disk. The
+    # probe sends uci twice (before and after setoption VariantPath);
+    # only the second response reflects the configured catalog, so a
+    # complete probe shows at least two uciok lines and exits 0. A
+    # timed-out or partial probe must not poison the shared cache for
+    # later suites; retry once here, and the next ensure retries again.
     if [[ -n "$disk_file" && -f "$disk_file" ]]; then
       cat_out=$(<"$disk_file")
-    else
+      if (( $(grep -c '^uciok$' <<<"$cat_out") >= 2 )); then
+        catalog_ok=1
+      fi
+    fi
+    local probe_attempt=0
+    while (( ! catalog_ok && probe_attempt < 2 )); do
+      probe_attempt=$((probe_attempt + 1))
+      probe_status=0
       cat_out=$( {
         printf 'uci\n'
         printf 'setoption name VariantPath value %s\n' "$variant_path"
         printf 'uci\n'
         printf 'quit\n'
-      } | uci_timeout "$engine" 2>&1 )
-      if [[ -n "$disk_file" ]]; then
-        local tmp_file="${disk_file}.tmp.$$"
-        printf '%s' "$cat_out" > "$tmp_file" && mv -f "$tmp_file" "$disk_file" || rm -f "$tmp_file"
+      } | uci_timeout "$engine" 2>&1 ) || probe_status=$?
+      if (( probe_status == 0 )) && (( $(grep -c '^uciok$' <<<"$cat_out") >= 2 )); then
+        catalog_ok=1
+        if [[ -n "$disk_file" ]]; then
+          local tmp_file="${disk_file}.tmp.$$"
+          printf '%s' "$cat_out" > "$tmp_file" && mv -f "$tmp_file" "$disk_file" || rm -f "$tmp_file"
+        fi
       fi
-    fi
+    done
 
     FSX_VARIANT_CATALOG_OUTPUT["$cache_key"]="$cat_out"
     FSX_VARIANT_CATALOG_NAMES["$cache_key"]=" $(awk '
@@ -397,7 +434,11 @@ fsx_variant_catalog_ensure() {
             printf "%s ", $(i + 1)
       }
     ' <<<"$cat_out")"
-    FSX_VARIANT_CATALOG_LOADED["$cache_key"]=1
+    if (( catalog_ok )); then
+      FSX_VARIANT_CATALOG_LOADED["$cache_key"]=1
+    else
+      echo "warning: variant catalog probe failed for ${engine} (${variant_path}); result will not be cached" >&2
+    fi
   fi
 }
 

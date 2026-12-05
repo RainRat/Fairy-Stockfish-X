@@ -14,6 +14,7 @@ FSX_CASES_FAILED=0
 FSX_PARTIAL_SKIPS=0
 FSX_PENDING_PIDS=()
 FSX_PENDING_META=()
+FSX_SUITE_FLUSHING=0
 export ROOT_DIR="${SUITE_ROOT}" ENGINE VARIANTS VARIANT_PATH="${VARIANTS}"
 cd "${SUITE_ROOT}"
 source "${SUITE_ROOT}/tests/lib/uci.sh"
@@ -27,7 +28,12 @@ fi
 fsx_suite_summary() {
     local status=$?
     trap - EXIT
-    if (( ${#FSX_PENDING_PIDS[@]} > 0 )); then
+    # Fold in any pending parallel cases so an early exit still reports
+    # complete counts and events. If the normal flush is already running,
+    # only reap the remaining workers to avoid double-counting.
+    if (( FSX_SUITE_FLUSHING == 0 )); then
+        fsx_wait_pending_cases || true
+    elif (( ${#FSX_PENDING_PIDS[@]} > 0 )); then
         local pid
         for pid in "${FSX_PENDING_PIDS[@]}"; do
             wait "${pid}" 2>/dev/null || true
@@ -42,6 +48,7 @@ trap fsx_suite_summary EXIT
 
 fsx_wait_pending_cases() {
     (( ${#FSX_PENDING_PIDS[@]} > 0 )) || return 0
+    FSX_SUITE_FLUSHING=1
     local i pid meta_file status=0
     local c_req c_exec c_skip c_partial c_fail
     for i in "${!FSX_PENDING_PIDS[@]}"; do
@@ -66,6 +73,7 @@ fsx_wait_pending_cases() {
     done
     FSX_PENDING_PIDS=()
     FSX_PENDING_META=()
+    FSX_SUITE_FLUSHING=0
     return "${status}"
 }
 
