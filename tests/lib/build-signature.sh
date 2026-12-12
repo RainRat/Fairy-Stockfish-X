@@ -104,8 +104,12 @@ fsx_build_compiler_version() {
 
 fsx_build_signature() {
   local root_dir="$1"
-  local output_file="$2"
+  local output_file="$2" arg
   shift 2
+  local -a build_args=()
+  for arg in "$@"; do
+    [[ "$arg" == all=* ]] || build_args+=("$arg")
+  done
 
   {
     printf 'output=%s\n' "$output_file"
@@ -116,7 +120,7 @@ fsx_build_signature() {
     printf 'LDFLAGS=%s\n' "${LDFLAGS:-}"
     printf 'makefiles=%s\n' "$(fsx_build_makefile_signature "$root_dir")"
     printf 'arguments:\n'
-    printf '%s\n' "$@"
+    printf '%s\n' "${build_args[@]}"
   } | fsx_build_hash_text
 }
 
@@ -164,7 +168,7 @@ fsx_build_object_config() {
   local -a object_args=()
   for arg in "$@"; do
     case "$arg" in
-      EXE=*|all=*) ;;
+      EXE=*) ;;
       *) object_args+=("$arg") ;;
     esac
   done

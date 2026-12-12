@@ -23,6 +23,17 @@ run_step() {
 cd "${ROOT_DIR}"
 
 if [[ $# -eq 0 ]]; then
+  # The fast suites also probe normal and very-large boards. Keep the
+  # temporary build independent of any engines left in src/.
+  if [[ -z "${NORMAL_ENGINE:-}" ]]; then
+    export NORMAL_ENGINE="${tmp_dir}/stockfish"
+    run_step "build normal engine" timeout 30m tests/build.sh ARCH=x86-64-modern EXE="${NORMAL_ENGINE}"
+  fi
+  if [[ -z "${VLB_ENGINE:-}" ]]; then
+    export VLB_ENGINE="${tmp_dir}/stockfish-vlb"
+    run_step "build very-large engine" timeout 30m tests/build.sh ARCH=x86-64-modern verylargeboards=yes EXE="${VLB_ENGINE}"
+  fi
+  export LARGE_ENGINE="${LARGE_ENGINE:-$ENGINE}"
   run_step "build large engine" timeout 30m tests/build.sh ARCH=x86-64-modern largeboards=yes EXE="${ENGINE}"
 fi
 run_step "fast regression" timeout 30m bash tests/run.sh fast "${ENGINE}"

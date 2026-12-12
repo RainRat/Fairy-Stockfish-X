@@ -11,6 +11,11 @@ print-board-size:
 print-flags:
 	@echo $(CXXFLAGS)
 MAKE
+signature=$(fsx_build_signature "$root" stockfish ARCH=x86-64)
+for all_opt in all=yes all=no; do
+    [[ $(fsx_build_signature "$root" stockfish "$all_opt" ARCH=x86-64) == "$signature" ]]
+done
+[[ $(fsx_build_signature "$root" stockfish ARCH=x86-64 largeboards=yes) != "$signature" ]]
 for makefile in Makefile Makefile_js Makefile_dll; do
     check() {
         local expected="$1"
