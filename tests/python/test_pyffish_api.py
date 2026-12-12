@@ -445,7 +445,7 @@ startFen = 4k3/8/8/8/8/8/8/4K3 w - - 0 1
         )
         self.assertEqual(
             sf.validate_fen(
-                "4k3/8/8/8/8/8/8/4K3 w - - x 1 a0a0",
+                "4k3/8/8/8/8/8/8/4K3 w - - x 1 +0+0",
                 "api-counter-diagnostics",
                 False,
             ),
@@ -453,7 +453,7 @@ startFen = 4k3/8/8/8/8/8/8/4K3 w - - 0 1
         )
         self.assertEqual(
             sf.validate_fen(
-                "4k3/8/8/8/8/8/8/4K3 w - - 0 x a0a0",
+                "4k3/8/8/8/8/8/8/4K3 w - - 0 x +0+0",
                 "api-counter-diagnostics",
                 False,
             ),
@@ -537,8 +537,9 @@ startFen = 4k3/8/8/8/8/8/8/4K3 w - - 0 1
 for fen, variant in [
     ("10/10/10/10/10/10/10/1R3K2R1 w JQ - 0 1", "api-castling-diagnostics"),
     ("10/10/10/10/10/10/10/1R3K6 w KQ - 0 1", "api-castling-diagnostics"),
-    ("4k3/8/8/8/8/8/8/4K3 w - - x 1 a0a0", "api-counter-diagnostics"),
-    ("4k3/8/8/8/8/8/8/4K3 w - - 0 x a0a0", "api-counter-diagnostics"),
+    ("4k3/8/8/8/8/8/8/4K3 w - - x 1 +0+0", "api-counter-diagnostics"),
+    ("4k3/8/8/8/8/8/8/4K3 w - - 0 x +0+0", "api-counter-diagnostics"),
+    ("4k3/8/8/8/8/8/8/4K3 w - - 0 1 a0a0", "api-counter-diagnostics"),
 ]:
     print(f"validate_fen {variant} {pyffish.validate_fen(fen, variant, False)}")
 '''
@@ -549,6 +550,7 @@ for fen, variant in [
         self.assertIn("validate_fen api-castling-diagnostics -5", diagnostics)
         self.assertIn("validate_fen api-counter-diagnostics -2", diagnostics)
         self.assertIn("validate_fen api-counter-diagnostics -1", diagnostics)
+        self.assertIn("validate_fen api-counter-diagnostics -13", diagnostics)
         self.assertIn("Invalid half move counter: 'x'.", diagnostics)
         self.assertIn("Invalid move counter: 'x'.", diagnostics)
 

@@ -45,7 +45,8 @@ class Thread {
   std::mutex mutex;
   std::condition_variable cv;
   size_t idx;
-  bool exit = false, searching = true; // Set before starting std::thread
+  bool exit = false; // Set before starting std::thread
+  std::atomic_bool searching{true};
   NativeThread stdThread;
 
 public:
@@ -61,7 +62,7 @@ public:
   void start_searching();
   void wait_for_search_finished();
   size_t id() const { return idx; }
-  bool is_searching() const { return searching; }
+  bool is_searching() const { return searching.load(std::memory_order_acquire); }
 
   Pawns::Table pawnsTable;
   Material::Table materialTable;

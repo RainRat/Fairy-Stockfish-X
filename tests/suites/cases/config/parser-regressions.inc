@@ -47,6 +47,12 @@ dropPieceTypes =
 [parse-error-empty-hostage:chess]
 hostageExchange =
 
+[parse-error-drop-map-missing-colon:chess]
+dropPieceTypes = p q
+
+[parse-error-hostage-missing-colon:chess]
+hostageExchange = p
+
 [named-custom-piece-hint:chess]
 falcon = a:W
 
@@ -538,6 +544,9 @@ captureForbiddenWhite = r:n
 [capallow-white-only:chess]
 captureAllowedWhite = r:n
 
+[capture-allowed-none:chess]
+captureAllowed = p:-
+
 [capcolor-merge-parent:chess]
 captureForbiddenWhite = r:n
 
@@ -877,6 +886,8 @@ assert_contains_literal "${initial_capture_output}" "laserEmitters - Piece emitt
 assert_contains_literal "${initial_capture_output}" "laserGame is not supported on wrapped or hexagonal boards."
 assert_contains_literal "${initial_capture_output}" "customPiece1 - Invalid syntax."
 assert_contains_literal "${initial_capture_output}" "king - Invalid syntax."
+assert_contains_literal "${initial_capture_output}" "dropPieceTypes - Invalid syntax."
+assert_contains_literal "${initial_capture_output}" "hostageExchange - Invalid mapping token: p"
 assert_not_contains_literal "${initial_capture_output}" "Unknown option ignored: nnueAlias"
 
 laser_rank10_output=$(run_uci "$ENGINE" "$tmp_ini" "laser-rank10" </dev/null 2>&1 || true)
@@ -944,6 +955,13 @@ EOF
 )
 assert_contains "${capture_allowed_only_output}" "d4d7:"
 assert_not_contains "${capture_allowed_only_output}" "d4g4:"
+
+capture_allowed_none_output=$(run_uci "$ENGINE" "$capture_allowed_only_ini" "capture-allowed-none" <<'EOF'
+d
+EOF
+)
+assert_contains "${capture_allowed_none_output}" "^info string variant capture-allowed-none "
+assert_not_contains "${capture_allowed_none_output}" "invalid configuration"
 
 # A child specifying only captureAllowed narrows the parent's forbiddens
 # instead of discarding them: e4d5 is re-allowed, e4f5 stays banned, and the

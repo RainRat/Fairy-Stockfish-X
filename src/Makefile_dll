@@ -40,6 +40,7 @@ endif
 LDFLAGS ?= -shared
 ifneq (,$(filter $(OS_NAME),Linux Darwin))
   CXXFLAGS += -fPIC -pthread
+  LDFLAGS += -pthread
 endif
 ifneq ($(IMPLIB),)
   LDFLAGS += -Wl,--out-implib,$(IMPLIB)

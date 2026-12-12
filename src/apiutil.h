@@ -1499,6 +1499,11 @@ inline Validation check_check_count(const std::string& checkCountInfo) {
         std::cerr << "Invalid check count '" << checkCountInfo << "'. Expects 3rd character to be a digit." << std::endl;
         return NOK;
     }
+    if (checkCountInfo[1] != '+')
+    {
+        std::cerr << "Invalid check count '" << checkCountInfo << "'. Expects '+' separator." << std::endl;
+        return NOK;
+    }
     return OK;
 }
 
@@ -1515,6 +1520,11 @@ inline Validation check_lichess_check_count(const std::string& checkCountInfo) {
     }
     if (!std::isdigit(static_cast<unsigned char>(checkCountInfo[3])) || checkCountInfo[3] - '0' > 3) {
         std::cerr << "Invalid check count '" << checkCountInfo << "'. Expects 4th character to be a digit up to 3." << std::endl;
+        return NOK;
+    }
+    if (checkCountInfo[0] != '+' || checkCountInfo[2] != '+')
+    {
+        std::cerr << "Invalid check count '" << checkCountInfo << "'. Expects '+' separators." << std::endl;
         return NOK;
     }
     return OK;

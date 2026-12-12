@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -190,6 +191,25 @@ namespace {
     limits.banmoves = banmoves;
     bool isUsi = CurrentProtocol == USI;
     int secResolution = Options["usemillisec"] ? 1 : 1000;
+    auto scale_time = [&](TimePoint& value, const char* option) {
+        const TimePoint scale = secResolution;
+        if (value > std::numeric_limits<TimePoint>::max() / scale
+            || value < std::numeric_limits<TimePoint>::min() / scale)
+        {
+            sync_cout << "info string error: invalid argument for '" << option << "'" << sync_endl;
+            return false;
+        }
+        value *= scale;
+        return true;
+    };
+    auto read_scaled_time = [&](TimePoint& value, const char* option) {
+        if (!(is >> value) || value < 0)
+        {
+            sync_cout << "info string error: invalid argument for '" << option << "'" << sync_endl;
+            return false;
+        }
+        return scale_time(value, option);
+    };
 
     while (is >> token)
     {
@@ -216,16 +236,30 @@ namespace {
         else if (token == "infinite")  limits.infinite = 1;
         else if (token == "ponder")    ponderMode = true;
         // UCCI commands
-        else if (token == "time")         is >> limits.time[pos.side_to_move()], limits.time[pos.side_to_move()] *= secResolution;
-        else if (token == "opptime")      is >> limits.time[~pos.side_to_move()], limits.time[~pos.side_to_move()] *= secResolution;
-        else if (token == "increment")    is >> limits.inc[pos.side_to_move()], limits.inc[pos.side_to_move()] *= secResolution;
-        else if (token == "oppincrement") is >> limits.inc[~pos.side_to_move()], limits.inc[~pos.side_to_move()] *= secResolution;
+        else if (token == "time") {
+            if (!read_scaled_time(limits.time[pos.side_to_move()], "time")) return;
+        }
+        else if (token == "opptime") {
+            if (!read_scaled_time(limits.time[~pos.side_to_move()], "opptime")) return;
+        }
+        else if (token == "increment") {
+            if (!read_scaled_time(limits.inc[pos.side_to_move()], "increment")) return;
+        }
+        else if (token == "oppincrement") {
+            if (!read_scaled_time(limits.inc[~pos.side_to_move()], "oppincrement")) return;
+        }
         // USI commands
         else if (token == "byoyomi")
         {
-            int byoyomi = 0;
+            TimePoint byoyomi = 0;
             is >> byoyomi;
             if (is.fail() || byoyomi < 0)
+            {
+                sync_cout << "info string error: invalid argument for 'byoyomi'" << sync_endl;
+                return;
+            }
+            if (limits.time[WHITE] > std::numeric_limits<TimePoint>::max() - byoyomi
+                || limits.time[BLACK] > std::numeric_limits<TimePoint>::max() - byoyomi)
             {
                 sync_cout << "info string error: invalid argument for 'byoyomi'" << sync_endl;
                 return;

@@ -1077,6 +1077,16 @@ describe('ffish.validatePosition(fen, uciVariant, uciMoves, chess960)', function
 });
 
 describe('ffish.readGamePGN(pgn)', function () {
+  it("it accepts CRLF, blank header lines, tabs, and attached comments", () => {
+     const game = ffish.readGamePGN(
+       '[Variant "chess"]\r\n\r\n[White "A"]\r\n[Black "B"]\r\n\r\n1.\te4{opening} e5\t2.Nf3 *'
+     );
+     chai.expect(game.headers('White')).to.equal('A');
+     chai.expect(game.headers('Black')).to.equal('B');
+     chai.expect(game.mainlineMoves()).to.equal('e2e4 e7e5 g1f3');
+     game.delete();
+  });
+
   it("it treats semicolon text as a line comment", () => {
      const game = ffish.readGamePGN(
        '[Variant "chess"]\n\n1. e4 ; ignore this rest of the line\n1... e5 *'

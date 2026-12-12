@@ -1093,7 +1093,7 @@ public:
   template <bool Initial=false>
   bool initial_move_enabled(Color c, PieceType pt, Square s) const;
   template <MoveModality Modality, int Phase>
-  Bitboard configured_wrapped_targets(const PieceInfo* pi, Color c, Square s, Bitboard occ, bool wrapFile, bool wrapRank) const;
+  Bitboard configured_wrapped_targets(const PieceInfo* pi, Color c, Square s, Bitboard occ, Bitboard occupiedAll, bool wrapFile, bool wrapRank) const;
   template <MoveModality Modality, int Phase>
   Bitboard configured_ordinary_targets(const PieceInfo* pi, Color c, Square s, Bitboard occ, Bitboard occupiedAll, PieceType movePt) const;
   Bitboard universal_hopper_potential_bb(PieceType pt, Square s) const;
@@ -1316,6 +1316,7 @@ private:
                                          bool quietMode);
   static Bitboard wrapped_dynamic_slider_targets(const std::map<Direction, int>& directions,
                                                  Color c, Square sq, Bitboard occupied,
+                                                 Bitboard occupiedAll,
                                                  Bitboard ownPieces,
                                                  File maxFile, Rank maxRank,
                                                  bool wrapFile, bool wrapRank,
@@ -1889,7 +1890,7 @@ inline bool Position::initial_move_enabled(Color c, PieceType pt, Square s) cons
 }
 
 template <MoveModality Modality, int Phase>
-inline Bitboard Position::configured_wrapped_targets(const PieceInfo* pi, Color c, Square s, Bitboard occ, bool wrapFile, bool wrapRank) const {
+inline Bitboard Position::configured_wrapped_targets(const PieceInfo* pi, Color c, Square s, Bitboard occ, Bitboard occupiedAll, bool wrapFile, bool wrapRank) const {
     Bitboard b = 0;
     constexpr bool quietMode = Modality == MODALITY_QUIET;
 
@@ -1899,7 +1900,7 @@ inline Bitboard Position::configured_wrapped_targets(const PieceInfo* pi, Color 
     b |= wrapped_slider_targets(pi->slider[Phase][Modality], c, s, occ, max_file(), max_rank(), wrapFile, wrapRank, quietMode);
     if (pi->has_runtime_rider_augment())
     {
-        b |= wrapped_dynamic_slider_targets(pi->slider[Phase][Modality], c, s, occ, pieces(c), max_file(), max_rank(), wrapFile, wrapRank, !quietMode, !quietMode);
+        b |= wrapped_dynamic_slider_targets(pi->slider[Phase][Modality], c, s, occ, occupiedAll, pieces(c), max_file(), max_rank(), wrapFile, wrapRank, !quietMode, !quietMode);
         b |= wrapped_max_slider_targets(pi->slider[Phase][Modality], c, s, occ, pieces(c), max_file(), max_rank(), wrapFile, wrapRank, !quietMode, !quietMode);
     }
     b |= wrapped_hopper_targets(pi->hopper[Phase][Modality], c, s, occ, max_file(), max_rank(), wrapFile, wrapRank, quietMode);
@@ -4131,6 +4132,7 @@ inline Bitboard Position::wrapped_slider_targets(const std::map<Direction, int>&
 
 inline Bitboard Position::wrapped_dynamic_slider_targets(const std::map<Direction, int>& directions,
                                                          Color c, Square sq, Bitboard occupied,
+                                                         Bitboard occupiedAll,
                                                          Bitboard ownPieces,
                                                          File maxFile, Rank maxRank,
                                                          bool wrapFile, bool wrapRank,
@@ -4154,7 +4156,7 @@ inline Bitboard Position::wrapped_dynamic_slider_targets(const std::map<Directio
           Square next = SQ_NONE;
           if (!wrapped_destination_square(current, df, dr, maxFile, maxRank, wrapFile, wrapRank, next) || next == sq)
               break;
-          if (occupied & square_bb(next))
+          if (occupiedAll & square_bb(next))
               ++dist;
           current = next;
       }
@@ -4181,7 +4183,7 @@ inline Bitboard Position::wrapped_dynamic_slider_targets(const std::map<Directio
 
       if (!ok)
           continue;
-      if (!captureMode && (occupied & square_bb(dest)))
+      if (!captureMode && (occupiedAll & square_bb(dest)))
           continue;
       if (captureMode && !includeOwnBlockedAttacks && (ownPieces & square_bb(dest)))
           continue;
@@ -5154,11 +5156,11 @@ inline Bitboard Position::attacks_from(Color c, PieceType pt, Square s, Bitboard
           return b & (FilterMobility ? board_bb(c, pt) : board_bb());
       }
 
-      b |= configured_wrapped_targets<MODALITY_CAPTURE, 0>(pi, c, s, occ, wrapFile, wrapRank);
+      b |= configured_wrapped_targets<MODALITY_CAPTURE, 0>(pi, c, s, occ, occupancy, wrapFile, wrapRank);
 
       if (initial_attack_enabled<Initial>(c, pt, s))
       {
-          b |= configured_wrapped_targets<MODALITY_CAPTURE, 1>(pi, c, s, occ, wrapFile, wrapRank);
+          b |= configured_wrapped_targets<MODALITY_CAPTURE, 1>(pi, c, s, occ, occupancy, wrapFile, wrapRank);
       }
 
       return b & (FilterMobility ? board_bb(c, pt) : board_bb());
@@ -5300,11 +5302,11 @@ inline Bitboard Position::moves_from(Color c, PieceType pt, Square s, Bitboard o
         }
 
         Bitboard b = 0;
-        b |= configured_wrapped_targets<MODALITY_QUIET, 0>(pi, c, s, occ, wrapFile, wrapRank);
+        b |= configured_wrapped_targets<MODALITY_QUIET, 0>(pi, c, s, occ, occupancy, wrapFile, wrapRank);
 
         if ((double_step_region(c, pt) & s) && (Initial || (double_step_region(c, pt) == AllSquares) || (not_moved_pieces(c) & s)))
         {
-            b |= configured_wrapped_targets<MODALITY_QUIET, 1>(pi, c, s, occ, wrapFile, wrapRank);
+            b |= configured_wrapped_targets<MODALITY_QUIET, 1>(pi, c, s, occ, occupancy, wrapFile, wrapRank);
         }
 
         return b & board_bb(c, pt);
@@ -6566,7 +6568,7 @@ inline void Position::drop_piece(Piece pc_hand, Piece pc_drop, Square s, PieceTy
     Piece ex = make_piece(~sideToMove, exchange);
     add_to_hand(ex);
     remove_from_prison(ex);
-    remove_from_prison(pc_drop);
+    remove_from_prison(pc_hand);
   } else {
     if (!variant()->payPointsToDrop)
       remove_from_hand(pc_hand);

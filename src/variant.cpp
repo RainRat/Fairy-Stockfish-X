@@ -2558,11 +2558,29 @@ Variant* Variant::conclude() {
                     && !blastOnCapture
                     && !petrifyOnCaptureTypes
                     && captureType == MOVE_OUT
+                    && maxFile == FILE_H
+                    && maxRank == RANK_8
+                    && !hexBoard
+                    && !cylindrical
+                    && !toroidal
                     && !twoBoards
+                    && !pieceDrops
+                    && !freeDrops
                     && !restrictedMobility
                     && !stackingPieceTypes
+                    && checking == CheckingRule::ALLOWED
+                    && wallingRule == NO_WALLING
+                    && !potions
+                    && !rifleCapture
+                    && !hasPushing
+                    && !hasPulling
+                    && !adjacentSwapMoveTypes
+                    && !freezePieceTypes
+                    && !freezeImmunePieceTypes
+                    && !pointsCounting
                     && twoStepPieceTypes == NO_PIECE_SET
                     && hookPieceTypes == NO_PIECE_SET
+                    && !connectGroup
                     && kingType == KING
                    )
                  ? endgameEval : NO_EG_EVAL;

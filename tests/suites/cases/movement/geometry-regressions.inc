@@ -290,6 +290,12 @@ startFen = k7/6p1/6p1/6s1/8/8/8/4K2R w K - 0 1
 
 [loa-control:loa-probe]
 customPiece1 = s:Q
+
+[loa-wrapped-friendly:chess]
+pieceToCharTable = PNBRQK....D.....pnbrqk....d.....
+cylindrical = true
+customPiece1 = d:x{transparent_types: friendly}R
+startFen = 7k/8/8/8/8/8/4K3/D1P4p w - - 0 1
 INI
 
   local tmp_ini="${FSX_TMP_INI}"
@@ -314,6 +320,15 @@ EOF
 )
   assert_not_contains "$out" "^e1g1: 1$" "plain queen control still forbids castling"
   assert_contains "$out" "^Nodes searched: 13$" "plain queen control node count"
+
+  # Friendly pieces are transparent to blockers but still count toward the
+  # xR travel distance, matching non-wrapped dynamic-slider behavior.
+  out=$(run_uci "$ENGINE" "$tmp_ini" loa-wrapped-friendly <<'EOF'
+position startpos
+go perft 1
+EOF
+)
+  assert_contains "$out" "^a1d1: 1$" "wrapped dynamic slider counts transparent friendly pieces"
 }
 
 test_wrapped_nobi_drop() {

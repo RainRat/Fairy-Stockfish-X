@@ -151,6 +151,17 @@ fsx_uci_file_stamp() {
   stat -c '%Y:%s' "$path" 2>/dev/null || stat -f '%m:%z' "$path" 2>/dev/null || echo "0:0"
 }
 
+fsx_uci_file_digest() {
+  local path="$1"
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum < "$path" | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 < "$path" | awk '{print $1}'
+  else
+    cksum < "$path" | awk '{print $1 ":" $2}'
+  fi
+}
+
 fsx_uci_worker_stop() {
   local wdir="${1:-${FSX_UCI_WORKER_DIR:-}}"
   [[ -n "$wdir" && -d "$wdir" ]] || return 0
@@ -172,6 +183,7 @@ fsx_uci_worker_cleanup() {
 }
 
 fsx_uci_cmds_are_stateless() {
+  local LC_ALL=C
   local cmds="$1" line has_pos=0 seen_perft=0
   [[ "$cmds" != *$'\r'* ]] || return 1
   while IFS= read -r line || [[ -n "$line" ]]; do
@@ -206,14 +218,14 @@ fsx_uci_filter_stderr() {
   fi
 }
 
-fsx_uci_run_persistent() {
+fsx_uci_run_persistent_inner() {
   local engine="$1"
   local variant_path="$2"
   local variant="$3"
   local cmds="$4"
   local wdir="${FSX_UCI_WORKER_DIR}"
   local desired_key timeout_secs rc=0
-  desired_key="${engine}|$(fsx_uci_file_stamp "$engine")|${variant_path}|$(fsx_uci_file_stamp "$variant_path")"
+  desired_key="${engine}|$(fsx_uci_file_stamp "$engine")|${variant_path}|$(fsx_uci_file_digest "$variant_path")"
   timeout_secs=$(fsx_uci_timeout_seconds)
 
   (
@@ -257,7 +269,7 @@ fsx_uci_run_persistent() {
 
     local err_before=0 err_after=0 needs_perft=0
     err_before=$(wc -c < "${wdir}/err.file")
-    if grep -Eq '^[[:space:]]*go[[:space:]]+perft[[:space:]]+[0-9]+[[:space:]]*$' <<< "$cmds"; then
+    if LC_ALL=C grep -Eq '^[[:space:]]*go[[:space:]]+perft[[:space:]]+[0-9]+[[:space:]]*$' <<< "$cmds"; then
       needs_perft=1
     fi
 
@@ -312,6 +324,29 @@ fsx_uci_run_persistent() {
       exit 124
     fi
   ) || rc=$?
+  return "$rc"
+}
+
+fsx_uci_run_persistent() {
+  local engine="$1"
+  local variant_path="$2"
+  local variant="$3"
+  local cmds="$4"
+  local wdir="${FSX_UCI_WORKER_DIR}"
+  local rc=0
+
+  # Bound lock acquisition, FIFO opens/writes, and response reads as one
+  # transaction. A timed-out request must also retire its worker so the next
+  # call can start with fresh FIFOs and a live engine.
+  timeout "${UCI_TIMEOUT:-60s}" bash -c '
+    source "$1"
+    shift
+    fsx_uci_run_persistent_inner "$@"
+  ' _ "${UCI_LIB_DIR}/uci.sh" "$engine" "$variant_path" "$variant" "$cmds" || rc=$?
+
+  if (( rc != 0 )); then
+    fsx_uci_worker_stop "$wdir"
+  fi
   return "$rc"
 }
 
@@ -384,14 +419,15 @@ declare -A FSX_VARIANT_CATALOG_NAMES=()
 fsx_variant_catalog_ensure() {
   local engine="$1"
   local variant_path="${2:-${VARIANTS}}"
-  local cache_key="${engine}"$'\x1f'"${variant_path}"
+  local variant_digest="$(fsx_uci_file_digest "$variant_path")"
+  local cache_key="${engine}"$'\x1f'"${variant_path}"$'\x1f'"${variant_digest}"
 
   if [[ -z "${FSX_VARIANT_CATALOG_LOADED["$cache_key"]:-}" ]]; then
     local disk_file="" cat_out="" probe_status=0 catalog_ok=0
     if [[ -n "${FSX_UCI_CACHE_DIR:-}" && -d "${FSX_UCI_CACHE_DIR}" && -f "$variant_path" ]]; then
       local stamp
       stamp=$(printf '%s|%s|%s|%s' "$engine" "$(fsx_uci_file_stamp "$engine")" \
-        "$variant_path" "$(fsx_uci_file_stamp "$variant_path")" | cksum | awk '{print $1 "-" $2}')
+        "$variant_path" "$variant_digest" | cksum | awk '{print $1 "-" $2}')
       disk_file="${FSX_UCI_CACHE_DIR}/catalog-${stamp}.txt"
     fi
 
@@ -445,7 +481,8 @@ fsx_variant_catalog_ensure() {
 fsx_variant_catalog() {
   local engine="$1"
   local variant_path="${2:-${VARIANTS}}"
-  local cache_key="${engine}"$'\x1f'"${variant_path}"
+  local variant_digest="$(fsx_uci_file_digest "$variant_path")"
+  local cache_key="${engine}"$'\x1f'"${variant_path}"$'\x1f'"${variant_digest}"
 
   fsx_variant_catalog_ensure "$engine" "$variant_path"
   printf '%s' "${FSX_VARIANT_CATALOG_OUTPUT["$cache_key"]}"
@@ -457,7 +494,8 @@ fsx_variant_listed_in_catalog() {
   local engine="$1"
   local variant="$2"
   local variant_path="${3:-${VARIANTS}}"
-  local cache_key="${engine}"$'\x1f'"${variant_path}"
+  local variant_digest="$(fsx_uci_file_digest "$variant_path")"
+  local cache_key="${engine}"$'\x1f'"${variant_path}"$'\x1f'"${variant_digest}"
 
   fsx_variant_catalog_ensure "$engine" "$variant_path"
   [[ "${FSX_VARIANT_CATALOG_NAMES["$cache_key"]}" == *" ${variant} "* ]]
@@ -467,7 +505,8 @@ probe_variant_available() {
   local engine="$1"
   local variant="$2"
   local variant_path="${3:-${VARIANTS}}"
-  local out status=1 cache_key="${engine}"$'\x1f'"${variant_path}"
+  local variant_digest="$(fsx_uci_file_digest "$variant_path")"
+  local out status=1 cache_key="${engine}"$'\x1f'"${variant_path}"$'\x1f'"${variant_digest}"
 
   fsx_variant_load_metadata "$variant_path"
   local metadata_key="${variant_path}::${variant}"

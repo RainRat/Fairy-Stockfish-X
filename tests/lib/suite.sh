@@ -289,6 +289,7 @@ native() {
 }
 
 run_config() {
+    suite_case uci-harness 30s bash "${SUITE_ROOT}/tests/uci-harness.sh" "${ENGINE}" "${VARIANTS}"
     suite_case board-size-options 1m bash "${SUITE_ROOT}/tests/board-size-options.sh"
     suite_case build-failure-paths 1m bash "${SUITE_ROOT}/tests/build-failure-paths.sh"
     suite_case harness-build-profile 1m bash "${SUITE_ROOT}/tests/lib/harness-build-profile.sh"

@@ -75,7 +75,7 @@ Thread::Thread(size_t n) : idx(n), stdThread(&Thread::idle_loop, this) {
 
 Thread::~Thread() {
 
-  assert(!searching);
+  assert(!is_searching());
 
   exit = true;
   start_searching();
@@ -136,7 +136,7 @@ void Thread::start_searching() {
 void Thread::wait_for_search_finished() {
 
   std::unique_lock<std::mutex> lk(mutex);
-  cv.wait(lk, [&]{ return !searching; });
+  cv.wait(lk, [&]{ return !is_searching(); });
 }
 
 
@@ -168,7 +168,7 @@ void Thread::idle_loop() {
           XBoard::stateMachine->launch_ponder_worker();
           lk.lock();
       }
-      cv.wait(lk, [&]{ return searching; });
+      cv.wait(lk, [&]{ return is_searching(); });
 
       if (exit)
           return;

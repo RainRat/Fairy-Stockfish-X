@@ -820,8 +820,7 @@ profileclean:
 	@rm -f stockfish.exe.ltrans.out
 	@rm -f ./-lstdc++.res
 
-default:
-	help
+default: help
 
 ### ==========================================================================
 ### Section 5. Private Targets

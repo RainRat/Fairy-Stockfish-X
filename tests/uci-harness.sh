@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)
+ENGINE=${1:-${ROOT_DIR}/src/stockfish-large}
+VARIANTS=${2:-${ROOT_DIR}/src/variants.ini}
+source "${ROOT_DIR}/tests/lib/uci.sh"
+
+WORK_DIR="${ROOT_DIR}/.local/build/test-run/uci-harness-$$"
+mkdir -p "$WORK_DIR"
+cleanup() {
+  if [[ -n "${FSX_UCI_WORKER_DIR:-}" ]]; then
+    fsx_uci_worker_stop "$FSX_UCI_WORKER_DIR"
+  fi
+  rm -rf "$WORK_DIR"
+}
+trap cleanup EXIT
+
+fail() {
+  echo "UCI harness regression failed: $*" >&2
+  exit 1
+}
+
+cat > "$WORK_DIR/exit-after-ready" <<'MOCK'
+#!/usr/bin/env bash
+count_file="$FSX_MOCK_COUNT_FILE"
+count=0
+[[ ! -f "$count_file" ]] || read -r count < "$count_file"
+count=$((count + 1))
+printf '%s\n' "$count" > "$count_file"
+while IFS= read -r line; do
+  if [[ "$line" == isready ]]; then
+    printf 'readyok\n'
+    if (( count == 1 )); then
+      exit 1
+    fi
+  fi
+done
+MOCK
+chmod +x "$WORK_DIR/exit-after-ready"
+
+cat > "$WORK_DIR/catalog-engine" <<'MOCK'
+#!/usr/bin/env bash
+variant_path=""
+uci_count=0
+while IFS= read -r line; do
+  case "$line" in
+    'setoption name VariantPath value '*) variant_path="${line#* value }" ;;
+    uci)
+      uci_count=$((uci_count + 1))
+      if (( uci_count == 2 )); then
+        printf 'option name UCI_Variant type combo default chess'
+        while IFS= read -r variant; do
+          printf ' var %s' "$variant"
+        done < <(sed -n 's/^\[\([^]:]*\).*/\1/p' "$variant_path")
+        printf '\n'
+      fi
+      printf 'uciok\n'
+      ;;
+    quit) exit 0 ;;
+  esac
+done
+MOCK
+chmod +x "$WORK_DIR/catalog-engine"
+
+# A worker that dies just after its initial readyok must time out the whole
+# request and be retired. The next request must start another engine process.
+export FSX_MOCK_COUNT_FILE="$WORK_DIR/worker-starts"
+export FSX_UCI_WORKER_DIR="$WORK_DIR/worker"
+mkdir -p "$FSX_UCI_WORKER_DIR"
+start=$SECONDS
+first_status=0
+if timeout 5s bash -c '
+  source "$1"
+  UCI_TIMEOUT=1s run_uci_cmds "$2" "$3" chess "position startpos"
+' _ "${ROOT_DIR}/tests/lib/uci.sh" "$WORK_DIR/exit-after-ready" "$VARIANTS" \
+  >"$WORK_DIR/first.out" 2>&1; then
+  first_status=0
+else
+  first_status=$?
+fi
+elapsed=$((SECONDS - start))
+(( first_status == 124 && elapsed <= 3 )) \
+  || fail "dead worker request status=${first_status}, elapsed=${elapsed}s"
+
+second_status=0
+if timeout 5s bash -c '
+  source "$1"
+  UCI_TIMEOUT=2s run_uci_cmds "$2" "$3" chess "position startpos"
+' _ "${ROOT_DIR}/tests/lib/uci.sh" "$WORK_DIR/exit-after-ready" "$VARIANTS" \
+  >"$WORK_DIR/second.out" 2>&1; then
+  second_status=0
+else
+  second_status=$?
+fi
+(( second_status == 0 )) || fail "request after worker timeout failed (${second_status})"
+[[ "$(<"$FSX_MOCK_COUNT_FILE")" == 2 ]] \
+  || fail "expected a fresh worker after timeout"
+
+# Catalogs must track the INI contents both across shells (disk cache) and in
+# one shell (associative-array cache), even when size and mtime are unchanged.
+write_ini() {
+  printf '[%s:chess]\ncustomPiece1 = a:W\n' "$1" > "$2"
+  touch -t 202601010101 "$2"
+}
+assert_catalog_has() {
+  local output="$1" variant="$2"
+  grep -Fq "var ${variant}" <<< "$output" \
+    || fail "catalog did not contain ${variant}"
+}
+
+disk_ini="$WORK_DIR/disk.ini"
+disk_cache="$WORK_DIR/disk-cache"
+mkdir -p "$disk_cache"
+write_ini reviewaaa "$disk_ini"
+old_size=$(wc -c < "$disk_ini")
+old_out=$(FSX_UCI_CACHE_DIR="$disk_cache" bash -c '
+  source "$1"
+  fsx_variant_catalog "$2" "$3"
+' _ "${ROOT_DIR}/tests/lib/uci.sh" "$WORK_DIR/catalog-engine" "$disk_ini")
+assert_catalog_has "$old_out" reviewaaa
+write_ini reviewbbb "$disk_ini"
+[[ "$(wc -c < "$disk_ini")" == "$old_size" ]] || fail "INI fixtures differ in size"
+new_out=$(FSX_UCI_CACHE_DIR="$disk_cache" bash -c '
+  source "$1"
+  fsx_variant_catalog "$2" "$3"
+' _ "${ROOT_DIR}/tests/lib/uci.sh" "$WORK_DIR/catalog-engine" "$disk_ini")
+assert_catalog_has "$new_out" reviewbbb
+
+memory_ini="$WORK_DIR/memory.ini"
+memory_cache="$WORK_DIR/memory-cache"
+mkdir -p "$memory_cache"
+write_ini reviewaaa "$memory_ini"
+export FSX_UCI_CACHE_DIR="$memory_cache"
+memory_old=$(fsx_variant_catalog "$WORK_DIR/catalog-engine" "$memory_ini")
+assert_catalog_has "$memory_old" reviewaaa
+write_ini reviewbbb "$memory_ini"
+memory_new=$(fsx_variant_catalog "$WORK_DIR/catalog-engine" "$memory_ini")
+assert_catalog_has "$memory_new" reviewbbb
+
+# Locale-sensitive classes must match the engine's ASCII command tokenizer.
+ascii_cmds=$'position startpos\ngo perft 1'
+tab_cmds=$'position startpos\ngo\tperft 1'
+unicode_cmds=$'position startpos\ngo\u2003perft 1'
+fsx_uci_cmds_are_stateless "$ascii_cmds" || fail "ASCII perft was not classified as stateless"
+fsx_uci_cmds_are_stateless "$tab_cmds" || fail "tab-separated perft was not classified as stateless"
+if fsx_uci_cmds_are_stateless "$unicode_cmds"; then
+  fail "Unicode whitespace was classified as engine whitespace"
+fi
+unicode_status=0
+unicode_out=$(UCI_TIMEOUT=3s run_uci_cmds "$ENGINE" "$VARIANTS" chess \
+  "$unicode_cmds" 2>&1) || unicode_status=$?
+(( unicode_status == 0 )) || fail "Unicode whitespace one-shot request failed (${unicode_status})"
+grep -Fq 'Unknown command' <<< "$unicode_out" \
+  || fail "Unicode whitespace was not passed to the engine's normal error path"
+
+echo "UCI harness regressions passed"

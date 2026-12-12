@@ -5378,6 +5378,10 @@ SimulatedMoveInfo Position::simulated_move_info(Move m, bool withEffects) const 
           info.pawnOccupancy &= ~square_bb(sq);
       }
   };
+  auto remove_color_squares = [&](Bitboard squares) {
+      while (squares)
+          remove_color_square(pop_lsb(squares));
+  };
   if (info.castling)
   {
       Square kto, rto;
@@ -5408,8 +5412,7 @@ SimulatedMoveInfo Position::simulated_move_info(Move m, bool withEffects) const 
   else if (info.rifle)
   {
       remove_color_square(info.captureSquare);
-      if (extraCapture)
-          remove_color_square(lsb(extraCapture));
+      remove_color_squares(extraCapture);
       remove_color_square(info.from);
       add_color_piece(us, placedType, info.from);
       info.placedPiece = make_piece(us, placedType);
@@ -5423,8 +5426,7 @@ SimulatedMoveInfo Position::simulated_move_info(Move m, bool withEffects) const 
       remove_color_square(info.from);
       if (is_ok(info.captureSquare))
           remove_color_square(info.captureSquare);
-      if (extraCapture)
-          remove_color_square(lsb(extraCapture));
+      remove_color_squares(extraCapture);
       add_color_piece(us, placedType, info.to);
       info.placedPiece = make_piece(us, placedType);
   }
@@ -6556,6 +6558,40 @@ bool Position::legal_without_mate_only_probe(Move m) const {
           return false;
   }
 
+  if (isCapture && type_of(m) != CASTLING && !is_stack_move(m))
+  {
+      PieceType attacker = type_of(moved_piece(m));
+      PieceType target = type_of(is_two_leg(m) ? piece_on(captureSq) : captured_piece(m));
+      if (attacker < PIECE_TYPE_NB && target < PIECE_TYPE_NB && (var->captureForbiddenByColor[us][attacker] & target))
+          return false;
+      if (is_two_leg(m))
+      {
+          // captured_piece() only sees the primary (to) victim; a double
+          // capture must also respect restrictions on the via victim.
+          // twoLegInfo was resolved at the top of legal(); reuse it instead
+          // of re-walking the path.
+          Square extra = twoLegInfo.primary_capture(from);
+          if (twoLegInfo.captures && twoLegInfo.captures != square_bb(extra))
+          {
+              Bitboard extraCapture = twoLegInfo.captures & ~square_bb(extra);
+              Square extraSquare = pop_lsb(extraCapture);
+              PieceType viaTarget = type_of(piece_on(extraSquare));
+              if (attacker < PIECE_TYPE_NB && viaTarget < PIECE_TYPE_NB && (var->captureForbiddenByColor[us][attacker] & viaTarget))
+                  return false;
+          }
+      }
+  }
+
+  if (var->pseudoRoyalCaptureIllegal && pseudo_royal_types())
+  {
+      ensure_simulated();
+      Bitboard protectedPseudoRoyals = st->pseudoRoyals;
+      if ((isCapture || rifleShot) && (protectedPseudoRoyals & square_bb(shotSq)))
+          return false;
+      if ((simulated.removedByEffects | simulated.claimedSquares) & protectedPseudoRoyals)
+          return false;
+  }
+
   // Pushes relocate a chain of pieces, so the ordinary simulated occupancy
   // path is not authoritative for their king-safety consequences.  Probe the
   // committed move after the push analyzer has accepted it.
@@ -6702,9 +6738,68 @@ bool Position::legal_without_mate_only_probe(Move m) const {
       {
           if (multimove_pass(gamePly))
               return false;
-          if (multimove_pass(gamePly + 1) && !var->multimoveCapture && isCapture)
+          if (multimove_pass(gamePly + 1)
+              && ((!var->multimoveCapture && isCapture) || (!var->multimoveCheck && move_gives_check())))
               return false;
       }
+
+      // Gravity needs a committed-move probe for the resulting royal safety,
+      // but castling still has to validate the king's transit squares before
+      // the rook lands on its final square or gravity settles the board.
+      if (type_of(m) == CASTLING)
+      {
+          Square rookFrom = to;
+          if (piece_on(rookFrom) == NO_PIECE
+              || color_of(piece_on(rookFrom)) != us
+              || !(castling_rook_pieces(us) & type_of(piece_on(rookFrom))))
+              rookFrom = castling_rook_square(us & (to > from ? KING_SIDE : QUEEN_SIDE));
+
+          Square kingTo, rookTo;
+          castling_destinations(us, from, rookFrom, kingTo, rookTo);
+          if (!royal_survives(moverIsRoyal ? kingTo : royalSquare))
+              return false;
+
+          if (is_gating(m) && !laser_game()
+              && (gating_square(m) == kingTo || gating_square(m) == rookTo))
+              return false;
+
+          bool royalLikeCastler = type_of(piece_on(from)) == KING
+                               || type_of(piece_on(from)) == royal_piece_type(us)
+                               || (potions_enabled() && type_of(piece_on(from)) == castling_king_piece(us));
+          bool spellLikeCastler = type_of(piece_on(from)) != KING && potions_enabled();
+          if (royalLikeCastler)
+          {
+              auto attacked = [&](Square s) {
+                  Bitboard attackers = spellLikeCastler
+                                     ? attackers_to(s, pieces(), ~us, janggiCannonsAfter)
+                                     : attackers_to_king(s, pieces(), ~us, janggiCannonsAfter);
+                  attackers &= pieces() & ~removedAttackers;
+                  if (spellLikeCastler)
+                      attackers &= ~freeze_squares(~us);
+                  return attackers;
+              };
+
+              if (((!allow_checks() && !var->castlingIgnoreCheck) || spellLikeCastler)
+                  && attacked(from))
+                  return false;
+
+              Direction step = kingTo > from ? WEST : EAST;
+              if (kingTo != from)
+                  for (Square s = kingTo + step; s != from; s += step)
+                  {
+                      if (((!allow_checks() && !var->castlingIgnoreCheck) || spellLikeCastler)
+                          && attacked(s))
+                          return false;
+                      if (var->flyingGeneral
+                          && (attacks_bb(~us, ROOK, s, pieces() ^ from) & pieces(~us, KING)))
+                          return false;
+                      if (var->diagonalGeneral
+                          && (attacks_bb(~us, BISHOP, s, pieces() ^ from) & pieces(~us, KING)))
+                          return false;
+                  }
+          }
+      }
+
       if (violates_same_player_board_repetition(m))
           return false;
 
@@ -7018,30 +7113,6 @@ bool Position::legal_without_mate_only_probe(Move m) const {
       }
   }
 
-  if (isCapture && type_of(m) != CASTLING && !is_stack_move(m))
-  {
-      PieceType attacker = type_of(moved_piece(m));
-      PieceType target = type_of(is_two_leg(m) ? piece_on(captureSq) : captured_piece(m));
-      if (attacker < PIECE_TYPE_NB && target < PIECE_TYPE_NB && (var->captureForbiddenByColor[us][attacker] & target))
-          return false;
-      if (is_two_leg(m))
-      {
-          // captured_piece() only sees the primary (to) victim; a double
-          // capture must also respect restrictions on the via victim.
-          // twoLegInfo was resolved at the top of legal(); reuse it instead
-          // of re-walking the path.
-          Square extra = twoLegInfo.primary_capture(from);
-          if (twoLegInfo.captures && twoLegInfo.captures != square_bb(extra))
-          {
-              Bitboard extraCapture = twoLegInfo.captures & ~square_bb(extra);
-              Square extraSquare = pop_lsb(extraCapture);
-              PieceType viaTarget = type_of(piece_on(extraSquare));
-              if (attacker < PIECE_TYPE_NB && viaTarget < PIECE_TYPE_NB && (var->captureForbiddenByColor[us][attacker] & viaTarget))
-                  return false;
-          }
-      }
-  }
-
   // En passant captures are a tricky special case. Because they are rather
   // uncommon, we do it simply by testing whether the king is attacked after
   // the move is made.
@@ -7136,17 +7207,6 @@ bool Position::legal_without_mate_only_probe(Move m) const {
       return ((allow_checks() && !spellLikeCastler)
           || !attackers_for_castling(to, simulated.occupiedAfterEffects, true))
           && !violates_same_player_board_repetition(m);
-  }
-
-  if (var->pseudoRoyalCaptureIllegal && pseudo_royal_types())
-  {
-      Bitboard protectedPseudoRoyals = st->pseudoRoyals;
-
-      if ((isCapture || rifleShot) && (protectedPseudoRoyals & square_bb(shotSq)))
-          return false;
-
-      if ((removedByEffects | simulated.claimedSquares) & protectedPseudoRoyals)
-          return false;
   }
 
   Bitboard occupiedAfterEffects = simulated.occupiedAfterEffects;
@@ -7534,7 +7594,7 @@ bool Position::pseudo_legal(const Move m) const {
           return false;
       if (!is_two_leg_promotion(m) && promo.mandatory)
           return false;
-      if (!allow_checks() && checking_permitted())
+      if (!allow_checks())
       {
           if ((pieces(them) & to) && type_of(piece_on(to)) == KING)
               return false;
@@ -8596,9 +8656,9 @@ void Position::apply_drop_hash_delta(Key& k, Move m, Piece pc, Color dropColor, 
         int prisonNewEx = prisonOldEx - 1;
         xor_in_prison_count(k, exchangedPiece, prisonOldEx, prisonNewEx, reserveKey);
 
-        int prisonOldDrop = pieceCountInPrison[~dropColor][type_of(pc)];
+        int prisonOldDrop = pieceCountInPrison[~dropColor][type_of(pc_hand)];
         int prisonNewDrop = prisonOldDrop - 1;
-        xor_in_prison_count(k, pc, prisonOldDrop, prisonNewDrop, reserveKey);
+        xor_in_prison_count(k, pc_hand, prisonOldDrop, prisonNewDrop, reserveKey);
     }
 }
 
@@ -10355,7 +10415,7 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
           }
 
           // Make a wall square where the piece was
-          if (bsq == to ? bool(var->petrifyOnCaptureTypes & type_of(bpc)) : var->petrifyBlastPieces)
+          if (bsq == moverSq ? bool(var->petrifyOnCaptureTypes & type_of(bpc)) : var->petrifyBlastPieces)
           {
               st->wallSquares |= bsq;
               byTypeBB[ALL_PIECES] |= bsq;
@@ -10917,6 +10977,17 @@ void Position::undo_move(Move m) {
       }
   }
 
+  // Color changes happen after blast promotion in do_move(), so restore the
+  // promoted piece's original color before restoring the pre-blast piece.
+  if (st->transforms.colorChanged && st->transforms.colorChanged.square == moverSq)
+  {
+      remove_piece(moverSq);
+      put_piece(st->transforms.colorChanged.piece.piece, moverSq,
+                st->transforms.colorChanged.piece.promoted,
+                st->transforms.colorChanged.piece.unpromoted);
+      pc = st->transforms.colorChanged.piece.piece;
+  }
+
   // Add the blast pieces
   if (
        ( surround_capture_opposite() || surround_capture_intervene() || surround_capture_edge() ) ||
@@ -10966,13 +11037,6 @@ void Position::undo_move(Move m) {
   }
 
   // do_move applies morphing before color changes, so undo restores color first.
-  if (st->transforms.colorChanged && st->transforms.colorChanged.square == moverSq)
-  {
-      remove_piece(moverSq);
-      put_piece(st->transforms.colorChanged.piece.piece, moverSq, st->transforms.colorChanged.piece.promoted, st->transforms.colorChanged.piece.unpromoted);
-      pc = st->transforms.colorChanged.piece.piece;
-  }
-
   if (st->transforms.morphedFrom && st->transforms.morphedFrom.square == moverSq)
   {
       remove_piece(moverSq);
@@ -11106,7 +11170,7 @@ void Position::undo_move(Move m) {
               put_piece(st->dead.piece, from, st->dead.promoted, st->dead.unpromoted);
               pc = piece_on(from);
           }
-          else if (st->dead.piece && !is_promotion_move(m) && type_of(m) != PIECE_PROMOTION)
+          else if (st->dead.piece && !is_any_promotion(m))
           {
               if (st->deadSquares & moverSq)
               {

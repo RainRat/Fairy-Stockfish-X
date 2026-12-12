@@ -762,6 +762,14 @@ Game read_game_pgn(std::string pgn) {
     while (currentLineStart < lineEnd && std::isspace(static_cast<unsigned char>(pgn[currentLineStart])))
       ++currentLineStart;
 
+    // Blank lines may separate headers, including in CRLF files. Do not
+    // commit the header set until the first non-header, non-empty line.
+    if (currentLineStart == lineEnd)
+    {
+      lineStart = lineEnd + 1;
+      continue;
+    }
+
     if (currentLineStart < lineEnd && !headersParsed && pgn[currentLineStart] == '[') {
       // parse header
       // look for item
@@ -837,6 +845,11 @@ Game read_game_pgn(std::string pgn) {
         if (pgn[curIdx] == ';')
           break;
 
+        if (pgn[curIdx] == ')') {
+          ++curIdx;
+          continue;
+        }
+
         if (pgn[curIdx] == '{') {
           if (!skip_comment(pgn, curIdx, lineEnd))
             return game;
@@ -895,7 +908,7 @@ Game read_game_pgn(std::string pgn) {
             break;
           curIdx = dotPos + 1;
           // increment if we're at a space
-          while (curIdx < lineEnd && pgn[curIdx] == ' ')
+          while (curIdx < lineEnd && std::isspace(static_cast<unsigned char>(pgn[curIdx])))
             ++curIdx;
           // increment if we're at a point
           while (curIdx < lineEnd && pgn[curIdx] == '.')
@@ -904,7 +917,7 @@ Game read_game_pgn(std::string pgn) {
             break;
         }
         // extract sanMove
-        size_t sanMoveEnd = std::min(pgn.find(' ', curIdx), lineEnd);
+        size_t sanMoveEnd = std::min(pgn.find_first_of(" \t\r\n{};()", curIdx), lineEnd);
         if (sanMoveEnd > curIdx) {
           std::string sanMove = pgn.substr(curIdx, sanMoveEnd-curIdx);
           // clean possible ? and ! from string

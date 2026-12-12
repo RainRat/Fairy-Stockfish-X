@@ -488,6 +488,12 @@ namespace {
             std::string head;
             if (!(ss >> head))
                 return false;
+            // Preserve the historical identity shorthand (for example `q`),
+            // but reject colonless entries that try to map one type to others.
+            const bool identityShorthand = head.find(':') == std::string::npos;
+            std::string trailingToken;
+            if (identityShorthand && (ss >> trailingToken))
+                return false;
 
             auto [fromToken, rest] = split_piece_entry(head);
             PieceType from = parse_piece_type_token(v, fromToken);
@@ -1187,6 +1193,12 @@ namespace {
         while (groups >> group)
         {
             sawGroup = true;
+            if (group.find(':') == std::string::npos)
+            {
+                if (DoCheck)
+                    std::cerr << "hostageExchange - Invalid mapping token: " << group << std::endl;
+                return false;
+            }
             auto [token, rest] = split_piece_entry(group);
             PieceType from = parse_piece_type_token(v, token);
             if (from == NO_PIECE_TYPE)
@@ -3642,7 +3654,7 @@ bool VariantParser<DoCheck>::parse_capture_maps(Variant* v) {
                 return false;
             }
 
-            if (!attackerSet || !targetSet)
+            if (!attackerSet)
                 return false;
 
             for (PieceSet ps = attackerSet; ps; ) {

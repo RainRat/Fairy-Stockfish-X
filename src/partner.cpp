@@ -17,6 +17,7 @@
 */
 
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -143,13 +144,17 @@ void PartnerHandler::parse_ptell(std::istringstream& is, const Position& pos) {
     }
     else if (token == "time")
     {
-        int value;
-        time = (is >> value) ? value * 10 : 0;
+        TimePoint value = 0;
+        time = (is >> value) && value <= std::numeric_limits<TimePoint>::max() / 10
+                             && value >= std::numeric_limits<TimePoint>::min() / 10
+             ? value * 10 : 0;
     }
     else if (token == "otim")
     {
-        int value;
-        opptime = (is >> value) ? value * 10 : 0;
+        TimePoint value = 0;
+        opptime = (is >> value) && value <= std::numeric_limits<TimePoint>::max() / 10
+                               && value >= std::numeric_limits<TimePoint>::min() / 10
+               ? value * 10 : 0;
     }
 }
 

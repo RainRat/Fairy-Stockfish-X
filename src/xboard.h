@@ -70,6 +70,7 @@ private:
   Search::LimitsType limits;
   Color playColor;
   std::string ponderHighlight;
+  std::string ponderMoveText;
   std::mutex stateMutex;
   std::mutex ponderMutex;
   std::unique_ptr<NativeThread> ponderWorker;

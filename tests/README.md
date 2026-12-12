@@ -48,7 +48,7 @@ Choose the smallest suite that covers the engine area you changed:
 
 `tests/run.sh fast` runs the registered fast suite. `tests/fast-regression.sh` runs the same suite for compatibility and uses an engine path if you provide one. The detached full regression needs the three named binaries listed above.
 
-The config suite runs `tests/build-failure-paths.sh`. It creates dependency, linker, download, and checksum failures to check that build errors are visible and old files remain intact. `tests/board-size-options.sh` checks capacity selection from command-line flags. `tests/lib/harness-build-profile.sh` checks harness build flags across board tiers.
+The config suite runs `tests/uci-harness.sh` to check persistent-worker timeout cleanup, variant-catalog cache freshness, and ASCII command parsing. It also runs `tests/build-failure-paths.sh`, which creates dependency, linker, download, and checksum failures to check that build errors are visible and old files remain intact. `tests/board-size-options.sh` checks capacity selection from command-line flags. `tests/lib/harness-build-profile.sh` checks harness build flags across board tiers.
 
 The search and evaluation suite requires the NNUE network evaluation file. Download it once with `make -C src net` before running that suite; the target requires `sha256sum` or `shasum` to verify the download.
 

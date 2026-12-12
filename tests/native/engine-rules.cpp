@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "apiutil.h"
+#include "partner.h"
 #include "test-support.hpp"
 #include "uci.h"
 
@@ -216,6 +217,25 @@ void movement() {
 }
 
 void composable_rules() {
+    check(FEN::check_check_count("1+2") == FEN::OK
+          && FEN::check_check_count("1x2") == FEN::NOK,
+          "check-count validation did not enforce its '+' separator");
+    check(FEN::check_lichess_check_count("+1+2") == FEN::OK
+          && FEN::check_lichess_check_count("x1+2") == FEN::NOK
+          && FEN::check_lichess_check_count("+1x2") == FEN::NOK,
+          "Lichess check-count validation did not enforce both '+' separators");
+
+    check(variants.get("chess")->endgameEval == EG_EVAL_CHESS,
+          "standard chess lost its chess endgame evaluation");
+    for (const char* name : {"losalamos", "checkless", "immobilizer", "spell-chess",
+                             "witch-hunting", "ko-oshi", "linesofaction"})
+    {
+        const Variant* v = variants.get(name);
+        check(v != nullptr, std::string("required endgame-rule variant is missing: ") + name);
+        check(v->endgameEval == NO_EG_EVAL,
+              std::string("chess endgame evaluation remained enabled for variant: ") + name);
+    }
+
     // A " is a valid piece ID suffix, not a quote delimiter; it must not
     // disable stripping of a following whitespace-prefixed # comment.
     const Variant* quoteVariant = variants.get("quote-comment");
@@ -224,6 +244,106 @@ void composable_rules() {
 
     Position pos;
     StateListPtr states;
+
+    set_position(pos, states, "partner-time-test", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+    PartnerHandler partner;
+    std::istringstream partnerTime("time 214748365");
+    partner.parse_ptell(partnerTime, pos);
+    check(partner.time.load() == 2147483650LL,
+          "partner time parsing overflowed a signed int before scaling");
+    std::istringstream partnerOverflow("otim 9223372036854775807");
+    partner.parse_ptell(partnerOverflow, pos);
+    check(partner.opptime.load() == 0,
+          "partner opponent-time parsing did not reject an overflowing scaled value");
+
+    set_position(pos, states, "no-check-two-step-capture",
+                 "8/8/8/8/8/1K6/1a6/k7 b - - 0 1");
+    Move twoStepKingCapture = make_two_step(SQ_B2, SQ_B3, SQ_B2);
+    check(!pos.pseudo_legal(twoStepKingCapture),
+          "pseudo-legal accepted a two-step move that captures a king on its bend in a no-check variant");
+
+    set_position(pos, states, "two-leg-death-capture",
+                 "7k/8/8/3p4/3p4/3L4/8/K7 w - - 0 1");
+    Move deathLionCapture = make_two_step(SQ_D3, SQ_D4, SQ_D5);
+    check(pos.pseudo_legal(deathLionCapture) && pos.capture(deathLionCapture),
+          "two-leg death-on-capture fixture did not offer the double capture");
+    check_simulation_matches_move(pos, states, deathLionCapture,
+                                  "two-leg death-on-capture state");
+
+    set_position(pos, states, "two-leg-death-promotion",
+                 "4r2k/4p3/4P3/8/8/8/8/K7 w - - 0 1");
+    Move deathPawnPromotion = make_two_step(SQ_E6, SQ_E7, SQ_E8, true);
+    check(pos.pseudo_legal(deathPawnPromotion) && pos.capture(deathPawnPromotion),
+          "two-leg death-on-capture promotion fixture did not offer the double capture");
+    check_simulation_matches_move(pos, states, deathPawnPromotion,
+                                  "two-leg death-on-capture promotion state");
+
+    set_position(pos, states, "rifle-petrify-audit",
+                 "4k3/8/8/8/8/4p3/4R3/4K3 w - - 0 1");
+    Move riflePetrify = parse_move(pos, "e2e3");
+    check(pos.rifle_capture(riflePetrify),
+          "rifle-petrify fixture did not produce a rifle capture");
+    SimulatedMoveInfo riflePetrifyInfo = pos.simulated_move_info(riflePetrify);
+    const Key riflePetrifyKey = pos.key();
+    const std::string riflePetrifyFen = pos.fen();
+    states->emplace_back();
+    pos.do_move(riflePetrify, states->back());
+    check(pos.piece_on(SQ_E2) == NO_PIECE
+          && bool(pos.wall_squares() & square_bb(SQ_E2)),
+          "rifle capture did not petrify the shooter square");
+    check((pos.pieces() & ~pos.wall_squares()) == riflePetrifyInfo.occupiedAfterEffects,
+          "rifle capture plus petrification simulation disagreed on piece occupancy");
+    pos.undo_move(riflePetrify);
+    states->pop_back();
+    check(pos.key() == riflePetrifyKey && pos.fen() == riflePetrifyFen,
+          "rifle capture plus petrification did not restore state after undo");
+
+    set_position(pos, states, "prison-promoted-exchange",
+                 "4k3/8/8/8/8/8/8/4K3[#rP] w - - 0 1");
+    Move promotedExchange = make_exchange(SQ_A2, ROOK, PAWN, QUEEN);
+    check(pos.pseudo_legal(promotedExchange) && pos.legal(promotedExchange),
+          "promoted hostage exchange drop was not legal");
+    const Key prisonKey = pos.key();
+    const Key prisonReserveKey = pos.state()->reserveKey;
+    const std::string prisonFen = pos.fen();
+    check(pos.count_in_prison(WHITE, ROOK) == 1
+          && pos.count_in_prison(BLACK, PAWN) == 1,
+          "promoted hostage exchange fixture has incorrect prison buckets");
+    states->emplace_back();
+    pos.do_move(promotedExchange, states->back());
+    check(pos.count_in_prison(WHITE, ROOK) == 0
+          && pos.count_in_prison(BLACK, PAWN) == 0
+          && pos.count_in_prison(BLACK, QUEEN) == 0
+          && pos.count_in_hand(BLACK, ROOK) == 1,
+          "promoted hostage exchange consumed the wrong prison bucket");
+    check(pos.pos_is_ok(), "promoted hostage exchange left inconsistent keys or state");
+    pos.undo_move(promotedExchange);
+    states->pop_back();
+    check(pos.key() == prisonKey && pos.state()->reserveKey == prisonReserveKey && pos.fen() == prisonFen
+          && pos.count_in_prison(WHITE, ROOK) == 1
+          && pos.count_in_prison(BLACK, PAWN) == 1,
+          "promoted hostage exchange did not restore prison buckets and keys on undo");
+
+    const Protocol prevProtocol = CurrentProtocol;
+    CurrentProtocol = XBOARD;
+    set_position(pos, states, "wall-color-split", "8/8/8/8/8/8/8/8 b - - 0 1");
+    Move predictedWall = MOVE_NONE;
+    for (const Move move : MoveList<LEGAL>(pos))
+        if (is_gating(move) && from_sq(move) == to_sq(move))
+        {
+            predictedWall = move;
+            break;
+        }
+    check(predictedWall != MOVE_NONE, "asymmetric wall variant has no ponderable wall move");
+    const std::string predictedWallText = UCI::move(pos, predictedWall);
+    states->emplace_back();
+    pos.do_move(predictedWall, states->back());
+    const std::string postWallText = UCI::move(pos, predictedWall);
+    pos.undo_move(predictedWall);
+    states->pop_back();
+    CurrentProtocol = prevProtocol;
+    check(predictedWallText != postWallText,
+          "asymmetric wall ponder notation probe no longer distinguishes pre- and post-move positions");
 
     const Variant* inheritedLaser = variants.get("laser-emitter-child");
     check(inheritedLaser != nullptr, "laser emitter inheritance variant is missing");
@@ -1037,6 +1157,8 @@ void composable_rules() {
           "blast-promotion color simulation lost the mover color");
     check(!(simulated.colorOccupancy[BLACK] & square_bb(SQ_E3)),
           "blast-promotion survivor incorrectly triggered simulated color change");
+    check_simulation_matches_move(pos, states, blastPromotionColor,
+                                  "blast-promotion plus changing-color state");
     states->emplace_back();
     pos.do_move(blastPromotionColor, states->back());
     check(pos.piece_on(SQ_E3) == make_piece(WHITE, QUEEN),
@@ -1050,6 +1172,8 @@ void composable_rules() {
     simulated = pos.simulated_move_info(blastPromotionTrapColorMismatch);
     check(!(simulated.occupiedAfterEffects & square_bb(SQ_E4)),
           "blast-promotion color simulation did not remove the unprotected trap piece");
+    check_simulation_matches_move(pos, states, blastPromotionTrapColorMismatch,
+                                  "blast-promotion plus changing-color trap state");
     states->emplace_back();
     pos.do_move(blastPromotionTrapColorMismatch, states->back());
     check(pos.piece_on(SQ_E3) == make_piece(BLACK, QUEEN),
@@ -1221,6 +1345,41 @@ void composable_rules() {
           "castling onto an unprotected trap square removed the royal");
 }
 
+void gravity_legality() {
+    Position pos;
+    StateListPtr states;
+
+    set_position(pos, states, "gravity-capture-forbidden",
+                 "n6k/8/8/8/8/8/8/R6K w - - 0 1");
+    Move forbiddenCapture = make_move(SQ_A1, SQ_A8);
+    check(!pos.legal(forbiddenCapture),
+          "gravity early return allowed a capture forbidden by the variant");
+
+    set_position(pos, states, "gravity-multimove-check",
+                 "4k3/8/8/8/8/8/4R3/4K3 w - - 0 1");
+    Move earlyCheck = make_move(SQ_E2, SQ_E7);
+    check(pos.gives_check(earlyCheck),
+          "gravity multimove fixture does not give check before gravity settles");
+    check(pos.multimove_pass(pos.game_ply() + 1),
+          "gravity multimove fixture is not on a non-final move");
+    check(!pos.legal(earlyCheck),
+          "gravity early return allowed a check on a non-final multimove");
+
+    set_position(pos, states, "gravity-pseudoroyal-capture",
+                 "4r2k/8/8/8/8/8/4N3/K7 b - - 0 1");
+    Move pseudoRoyalCapture = make_move(SQ_E8, SQ_E2);
+    check(!pos.legal(pseudoRoyalCapture),
+          "gravity early return allowed capture of a protected pseudo-royal");
+
+    set_position(pos, states, "gravity-castling",
+                 "5r1k/8/8/8/8/8/8/4K2R w K - 0 1");
+    Move castle = make<CASTLING>(SQ_E1, SQ_H1);
+    check(pos.pseudo_legal(castle),
+          "gravity castling fixture no longer offers kingside castling");
+    check(!pos.legal(castle),
+          "gravity early return allowed castling through an attacked transit square");
+}
+
 void extinction_color_settings() {
     Position pos;
     StateListPtr states;
@@ -1285,6 +1444,23 @@ void locust_all() {
     states->pop_back();
     check(pos.key() == beforeKey && pos.fen() == beforeFen,
           "locust_all metadata audit failed do/undo restoration");
+
+    set_position(pos, states, "locust-all-rifle-audit",
+                 "7k/8/3p4/3p4/3p4/3D4/8/K7 w - - 0 1");
+    Move rifleLocust = parse_move(pos, "d3d7");
+    check(pos.rifle_capture(rifleLocust) && pos.capture(rifleLocust),
+          "multi-hurdle locust rifle fixture did not produce a rifle capture");
+    SimulatedMoveInfo rifleLocustInfo = pos.simulated_move_info(rifleLocust);
+    Bitboard rifleHurdles = square_bb(SQ_D4) | square_bb(SQ_D5) | square_bb(SQ_D6);
+    Bitboard rifleBycatch = rifleHurdles & ~square_bb(rifleLocustInfo.captureSquare);
+    check((rifleLocustInfo.removedByEffects & rifleBycatch) == rifleBycatch,
+          "rifle simulation removal mask missed a secondary locust victim");
+    check(!(rifleLocustInfo.occupiedAfterEffects & rifleHurdles),
+          "rifle simulation retained a locust victim");
+    check(!(rifleLocustInfo.colorOccupancy[BLACK] & rifleHurdles),
+          "rifle simulation retained a secondary locust victim in color occupancy");
+    check_simulation_matches_move(pos, states, rifleLocust,
+                                  "rifle locust multi-victim simulation");
 
     Position passivePos;
     StateListPtr passiveStates;
@@ -2940,6 +3116,25 @@ adjacentSwapMoveTypes = b
 progressiveMultimove = true
 startFen = 1r5k/8/8/8/8/8/8/Bb5K w - - 0 2
 
+[gravity-capture-forbidden:chess]
+gravity = south
+captureForbidden = r:n
+castling = false
+
+[gravity-multimove-check:chess]
+gravity = south
+multimoves = 2 2
+multimoveCheck = false
+
+[gravity-pseudoroyal-capture:chess]
+gravity = south
+pseudoRoyalTypes = n
+pseudoRoyalCaptureIllegal = true
+castling = false
+
+[gravity-castling:chess]
+gravity = south
+
 [royal-blast-extinction:chess]
 blastOnCapture = true
 extinctionValue = win
@@ -2950,6 +3145,94 @@ castling = false
 customPiece1 = a:n{path:diagfirst}N
 pieceToCharTable = PNBRQ............A...Kpnbrq............a...k
 castling = false
+
+[no-check-two-step-capture:chess]
+checking = false
+allowChecks = false
+customPiece1 = a:0
+twoStepMoves = a:N>S
+startFen = 8/8/8/8/8/1K6/1a6/k7 b - - 0 1
+castling = false
+
+[prison-promoted-exchange:chess]
+captureType = prison
+pieceDrops = true
+dropPromoted = true
+promotedPieceType = p:q
+hostageExchange = p:r
+startFen = 4k3/8/8/8/8/8/8/4K3[#rP] w - - 0 1
+castling = false
+
+[partner-time-test:chess]
+twoBoards = true
+
+[wall-color-split:fairy]
+checking = false
+wallingRule = edge
+wallingWhite = false
+wallingBlack = true
+wallOrMove = true
+wallingRegionWhite = a1
+wallingRegionBlack = h8
+startFen = 8/8/8/8/8/8/8/8 b - - 0 1
+
+[endgame-nonstandard-geometry:chess]
+maxFile = f
+maxRank = 6
+startFen = 6/6/6/6/6/6 w - - 0 1
+
+[endgame-forbidden-checking:chess]
+checking = false
+
+[endgame-free-drops:chess]
+pieceDrops = true
+freeDrops = true
+
+[endgame-cylinder:chess]
+cylindrical = true
+
+[endgame-walling:chess]
+wallingRule = edge
+wallingBlack = true
+
+[endgame-rifle:chess]
+rifleCapture = true
+
+[endgame-push-pull-swap:chess]
+customPiece1 = a:K
+pushingStrength = a:1
+pullingStrength = a:1
+adjacentSwapMoveTypes = a
+
+[endgame-frozen:chess]
+freezePieceTypes = *
+
+[endgame-points:chess]
+pointsCounting = true
+
+[endgame-connect-group:chess]
+connectGroup = 2
+
+[two-leg-death-capture:chess]
+customPiece1 = l:ADNWK
+twoStepMoves = l:N>N
+deathOnCaptureTypes = l
+castling = false
+
+[two-leg-death-promotion:chess]
+twoStepMoves = p:N>N
+promotedPieceType = p:q
+deathOnCaptureTypes = p
+castling = false
+
+[rifle-petrify-audit:chess]
+rifleCapture = true
+petrifyOnCaptureTypes = r
+castling = false
+
+[locust-all-rifle-audit:locust-all-audit]
+rifleCapture = true
+customPiece1 = d:c{hurdles: 3,3; pre: 1,*; post: 1,1; hurdle_types: enemy,wall,dead; capture: locust_all}R
 )INI");
     variants.parse_istream<false>(inline_config);
 }
@@ -2963,7 +3246,7 @@ int main(int argc, char** argv) {
             return name == "all" || name == "promotion" || name == "movement"
                 || name == "locust-all" || name == "occupancy" || name == "state" || name == "royal"
                 || name == "adjudication" || name == "board-games" || name == "composable-rules"
-                || name == "extinction-color";
+                || name == "extinction-color" || name == "gravity-legality";
         };
         bool first_is_group = argc > 1 && is_group(argv[1]);
         std::string config_path = first_is_group ? "src/variants.ini"
@@ -2983,6 +3266,7 @@ int main(int argc, char** argv) {
           {"extinction-color", extinction_color_settings},
           {"locust-all", locust_all},
           {"composable-rules", composable_rules},
+          {"gravity-legality", gravity_legality},
           {"state", state}, {"royal", royal}, {"adjudication", adjudication},
           {"board-games", board_games}
         };

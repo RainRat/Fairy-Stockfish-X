@@ -107,6 +107,15 @@ $(expect_engine_setup)
    expect "info string error: negative search limit"
    send "isready\n"
    expect "readyok"
+   send "setoption name usemillisec value false\n"
+   send "go time 9223372036854776\n"
+   expect "info string error: invalid argument for 'time'"
+   send "isready\n"
+   expect "readyok"
+   send "go time 9223372036854775808\n"
+   expect "info string error: invalid argument for 'time'"
+   send "isready\n"
+   expect "readyok"
    send "quit\n"
    expect eof
 EOF

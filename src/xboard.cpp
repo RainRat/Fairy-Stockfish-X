@@ -186,7 +186,8 @@ namespace XBoard {
     if (pm == MOVE_NONE)
         return;
 
-    sync_cout << "Hint: " << UCI::move(pos, pm) << sync_endl;
+    ponderMoveText = UCI::move(pos, pm);
+    sync_cout << "Hint: " << ponderMoveText << sync_endl;
     ponderHighlight = highlight(UCI::square(pos, from_sq(pm)));
     do_move(pm);
     if (shuttingDown.load() || ponderCancel.load())
@@ -231,6 +232,7 @@ namespace XBoard {
         moveAfterSearch = false;
     // Ensure that current position does not get out of sync with GUI
     std::lock_guard<std::mutex> lk(stateMutex);
+    ponderMoveText.clear();
     if (Threads.main()->ponder)
     {
         assert(moveList.size());
@@ -777,9 +779,10 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
           if (Threads.main()->ponder)
           {
               assert(moveList.size());
-              if (token == UCI::move(pos, moveList.back()))
+              if (token == ponderMoveText)
               {
                   // ponderhit
+                  ponderMoveText.clear();
                   moveAfterSearch = true;
                   ponderCancel.store(false);
                   Threads.main()->ponder = false;
