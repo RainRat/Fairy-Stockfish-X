@@ -196,7 +196,9 @@ fsx_uci_cmds_are_stateless() {
       has_pos=1
     elif [[ "$line" == "d" ]]; then
       :
-    elif [[ "$line" =~ ^go[[:space:]]+perft[[:space:]]+[0-9]+$ ]]; then
+    # Only positive depths known to fit an int produce the worker's
+    # "Nodes searched" marker. Leave all other inputs to a one-shot engine.
+    elif [[ "$line" =~ ^go[[:space:]]+perft[[:space:]]+0*[1-9][0-9]{0,8}$ ]]; then
       seen_perft=1
     elif [[ "$line" == "isready" ]]; then
       :
@@ -508,7 +510,7 @@ probe_variant_available() {
   local variant_digest="$(fsx_uci_file_digest "$variant_path")"
   local out status=1 cache_key="${engine}"$'\x1f'"${variant_path}"$'\x1f'"${variant_digest}"
 
-  fsx_variant_load_metadata "$variant_path"
+  fsx_variant_load_metadata "$variant_path" "$variant_digest"
   local metadata_key="${variant_path}::${variant}"
   if [[ -n "${FSX_VARIANT_PARENT["$metadata_key"]+declared}" ]]; then
     fsx_variant_catalog_ensure "$engine" "$variant_path"
@@ -549,10 +551,19 @@ fsx_file_index() {
 
 fsx_variant_load_metadata() {
   local variant_path="$1"
-  local kind v val
+  local kind v val key digest
+  digest="${2:-$(fsx_uci_file_digest "$variant_path")}" || return 1
 
-  if [[ -n "${FSX_VARIANT_META_LOADED["$variant_path"]:-}" ]]; then
+  if [[ "${FSX_VARIANT_META_LOADED["$variant_path"]:-}" == "$digest" ]]; then
     return
+  fi
+  # Removed sections and dimensions must disappear on a rewrite too.
+  if [[ -n "${FSX_VARIANT_META_LOADED["$variant_path"]:-}" ]]; then
+    for key in "${!FSX_VARIANT_PARENT[@]}"; do
+      if [[ "$key" == "${variant_path}::"* ]]; then
+        unset 'FSX_VARIANT_PARENT[$key]' 'FSX_VARIANT_MAX_FILE[$key]' 'FSX_VARIANT_MAX_RANK[$key]'
+      fi
+    done
   fi
 
   while IFS=$'\t' read -r kind v val; do
@@ -593,7 +604,7 @@ fsx_variant_load_metadata() {
     }
   ' "$variant_path")
 
-  FSX_VARIANT_META_LOADED["$variant_path"]=1
+  FSX_VARIANT_META_LOADED["$variant_path"]="$digest"
 }
 
 # Largest board limits over a variant and all its ancestors. A variant can

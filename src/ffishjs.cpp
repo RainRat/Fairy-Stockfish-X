@@ -845,7 +845,7 @@ Game read_game_pgn(std::string pgn) {
         if (pgn[curIdx] == ';')
           break;
 
-        if (pgn[curIdx] == ')') {
+        if (pgn[curIdx] == ')' || pgn[curIdx] == '}') {
           ++curIdx;
           continue;
         }
@@ -874,6 +874,9 @@ Game read_game_pgn(std::string pgn) {
             case ')':
               --openedRAV;
               break;
+            case ';':
+              curIdx = lineEnd;
+              break;
             case '{':
               if (!skip_comment(pgn, curIdx, lineEnd))
                 return game;
@@ -893,11 +896,10 @@ Game read_game_pgn(std::string pgn) {
           break;
 
         if (pgn[curIdx] == '$') {
-          // we are at a glyph
-          size_t nextSpace = pgn.find(' ', curIdx);
-          if (nextSpace == std::string::npos || nextSpace >= lineEnd)
-            break;
-          curIdx = nextSpace;
+          // A numeric annotation glyph can touch the move or a comment.
+          ++curIdx;
+          while (curIdx < lineEnd && std::isdigit(static_cast<unsigned char>(pgn[curIdx])))
+            ++curIdx;
           continue;
         }
 
@@ -917,7 +919,7 @@ Game read_game_pgn(std::string pgn) {
             break;
         }
         // extract sanMove
-        size_t sanMoveEnd = std::min(pgn.find_first_of(" \t\r\n{};()", curIdx), lineEnd);
+        size_t sanMoveEnd = std::min(pgn.find_first_of(" \t\r\n{};()$*", curIdx), lineEnd);
         if (sanMoveEnd > curIdx) {
           std::string sanMove = pgn.substr(curIdx, sanMoveEnd-curIdx);
           // clean possible ? and ! from string

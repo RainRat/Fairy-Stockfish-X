@@ -6560,25 +6560,15 @@ bool Position::legal_without_mate_only_probe(Move m) const {
 
   if (isCapture && type_of(m) != CASTLING && !is_stack_move(m))
   {
-      PieceType attacker = type_of(moved_piece(m));
-      PieceType target = type_of(is_two_leg(m) ? piece_on(captureSq) : captured_piece(m));
-      if (attacker < PIECE_TYPE_NB && target < PIECE_TYPE_NB && (var->captureForbiddenByColor[us][attacker] & target))
-          return false;
-      if (is_two_leg(m))
+      const PieceSet forbidden = var->captureForbiddenByColor[us][type_of(moved_piece(m))];
+      if (forbidden)
       {
-          // captured_piece() only sees the primary (to) victim; a double
-          // capture must also respect restrictions on the via victim.
-          // twoLegInfo was resolved at the top of legal(); reuse it instead
-          // of re-walking the path.
-          Square extra = twoLegInfo.primary_capture(from);
-          if (twoLegInfo.captures && twoLegInfo.captures != square_bb(extra))
-          {
-              Bitboard extraCapture = twoLegInfo.captures & ~square_bb(extra);
-              Square extraSquare = pop_lsb(extraCapture);
-              PieceType viaTarget = type_of(piece_on(extraSquare));
-              if (attacker < PIECE_TYPE_NB && viaTarget < PIECE_TYPE_NB && (var->captureForbiddenByColor[us][attacker] & viaTarget))
+          Bitboard victims = is_two_leg(m) ? twoLegInfo.captures : square_bb(captureSq);
+          if (!is_two_leg(m) && captureSq != to && is_jump_capture(m))
+              victims = jump_capture_mask(from, to);
+          while (victims)
+              if (forbidden & type_of(piece_on(pop_lsb(victims))))
                   return false;
-          }
       }
   }
 

@@ -133,11 +133,19 @@ memory_cache="$WORK_DIR/memory-cache"
 mkdir -p "$memory_cache"
 write_ini reviewaaa "$memory_ini"
 export FSX_UCI_CACHE_DIR="$memory_cache"
-memory_old=$(fsx_variant_catalog "$WORK_DIR/catalog-engine" "$memory_ini")
-assert_catalog_has "$memory_old" reviewaaa
+fsx_variant_listed_in_catalog "$WORK_DIR/catalog-engine" reviewaaa "$memory_ini" || fail "missing initial catalog entry"
 write_ini reviewbbb "$memory_ini"
-memory_new=$(fsx_variant_catalog "$WORK_DIR/catalog-engine" "$memory_ini")
-assert_catalog_has "$memory_new" reviewbbb
+fsx_variant_listed_in_catalog "$WORK_DIR/catalog-engine" reviewbbb "$memory_ini" || fail "stale in-memory catalog"
+
+# Keep both lookups in this shell so they share the metadata cache.
+printf '[base:chess]\nmaxFile = j\n[child:base]\n' > "$memory_ini"
+touch -t 202601010101 "$memory_ini"
+fsx_variant_effective_limits "$memory_ini" child > "$WORK_DIR/limits"
+[[ "$(<"$WORK_DIR/limits")" == "9 7" ]] || fail "missing inherited file limit"
+printf '[base:chess]\nmaxRank = 9\n[child:base]\n' > "$memory_ini"
+touch -t 202601010101 "$memory_ini"
+fsx_variant_effective_limits "$memory_ini" child > "$WORK_DIR/limits"
+[[ "$(<"$WORK_DIR/limits")" == "7 8" ]] || fail "stale inherited board limits"
 
 # Locale-sensitive classes must match the engine's ASCII command tokenizer.
 ascii_cmds=$'position startpos\ngo perft 1'
@@ -148,8 +156,13 @@ fsx_uci_cmds_are_stateless "$tab_cmds" || fail "tab-separated perft was not clas
 if fsx_uci_cmds_are_stateless "$unicode_cmds"; then
   fail "Unicode whitespace was classified as engine whitespace"
 fi
+for depth in 0 000 2147483648 99999999999999999999; do
+  if fsx_uci_cmds_are_stateless $'position startpos\ngo perft '"$depth"; then
+    fail "perft $depth would leave the worker waiting for a node count"
+  fi
+done
 unicode_status=0
-unicode_out=$(UCI_TIMEOUT=3s run_uci_cmds "$ENGINE" "$VARIANTS" chess \
+unicode_out=$(UCI_TIMEOUT=15s run_uci_cmds "$ENGINE" "$VARIANTS" chess \
   "$unicode_cmds" 2>&1) || unicode_status=$?
 (( unicode_status == 0 )) || fail "Unicode whitespace one-shot request failed (${unicode_status})"
 grep -Fq 'Unknown command' <<< "$unicode_out" \

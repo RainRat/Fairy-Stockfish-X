@@ -52,6 +52,9 @@ startFen = 7k/8/8/8/8/8/8/K7[D] w - - 0 1
 [locust-all:hopper-common]
 customPiece1 = d:{hurdles: 2,2; pre: 1,*; post: 1,1; capture: locust_all}R
 
+[locust-all-ban:locust-all]
+captureForbidden = d:n
+
 [locust-all-friendly-mix:hopper-common]
 customPiece1 = d:c{hurdles: 2,2; pre: 1,*; post: 1,1; capture: locust_all; hurdle_types: enemy,friendly}R
 
@@ -263,6 +266,10 @@ assert_contains "$output" "^D@d4: 1$" "typed profile disabled an untyped hopper 
 # White D3, Enemy p4, p5. Jump to D6.
 # Moves: King A1 (3), Hopper D3D6 (1). Total = 4
 run_test "locust-all" "7k/8/8/3p4/3p4/3D4/8/K7 w - - 0 1" 4
+# A forbidden hurdle blocks the jump in either order.
+run_test "locust-all-ban" "7k/8/8/3n4/3p4/3D4/8/K7 w - - 0 1" 3
+run_test "locust-all-ban" "7k/8/8/3p4/3n4/3D4/8/K7 w - - 0 1" 3
+run_test "locust-all-ban" "7k/8/8/3p4/3p4/3D4/8/K7 w - - 0 1" 4
 output=$(run_uci "$ENGINE" "$INI_FILE" locust-all << 'EOF'
 position fen 7k/8/8/3p4/3p4/3D4/8/K7 w - - 0 1 moves d3d6
 d

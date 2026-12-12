@@ -1087,6 +1087,12 @@ describe('ffish.readGamePGN(pgn)', function () {
      game.delete();
   });
 
+  it("it advances past unmatched closers and adjacent annotations", () => {
+     const game = ffish.readGamePGN('1. e4}$1\te5(1... c5 ; ignore ) bogus\n)2.Nf3*');
+     chai.expect(game.mainlineMoves()).to.equal('e2e4 e7e5 g1f3');
+     game.delete();
+  });
+
   it("it treats semicolon text as a line comment", () => {
      const game = ffish.readGamePGN(
        '[Variant "chess"]\n\n1. e4 ; ignore this rest of the line\n1... e5 *'
