@@ -61,15 +61,16 @@ static std::set<Move> picker_legal_set(const Position& pos, Depth depth, Value p
     return picked;
 }
 
-static void verify_overflow_parity(const std::string& variantName, const std::string& fen, size_t minExpectedMoves) {
+static void verify_move_parity(const std::string& variantName, const std::string& fen,
+                               size_t minExpectedMoves, bool checked = true) {
     const Variant* v = variants.get(variantName);
     assert(v != nullptr);
-    assert(v->checkedMoveBuffer);
+    assert(v->checkedMoveBuffer == checked);
 
     UCI::init_variant(v);
     StateInfo st{};
     Position pos;
-    pos.set(v, fen, false, &st, nullptr);
+    pos.set(v, fen.empty() ? v->startFen : fen, false, &st, nullptr);
 
     std::set<Move> expected = legal_set(pos);
     if (expected.size() < minExpectedMoves)
@@ -135,6 +136,10 @@ static void test_fast_path_dense_positions() {
 
 static void test_custom_config_overflow_regressions() {
     std::string cfg = R"INI(
+[bounded-hopper:chess]
+customPiece1 = d:c{hurdles: 2,2; pre: 1,*; post: 1,1; capture: locust_all; hurdle_types: enemy}R
+startFen = 7k/8/8/3p4/3p4/3D4/8/K7 w - - 0 1
+
 [overflow-dropforms:chess]
 fers = f
 alfil = a
@@ -154,7 +159,18 @@ allowChecks = true
 castling = false
 pieceToCharTable = PNBRQUKpnbrquk
 startFen = UUUUUUUk/UUUUUUUU/UUUUUUUU/UUUUUUUU/UUUUUUUU/UUUUUUUU/UUUUUUUU/KUUUUUUU w - - 0 1
+
+[bounded-universal:overflow-universal-8x8]
+doubleStep = false
+enPassantTypes = -
+promotionPieceTypes = -
+
+[many-types:chess]
+pieceToCharTable = -
 )INI";
+    int index = 0;
+    for (char symbol : std::string("acdefghijlmostu"))
+        cfg += "customPiece" + std::to_string(++index) + " = " + symbol + ":W\n";
 
 #ifdef LARGEBOARDS
     cfg += R"INI(
@@ -214,27 +230,52 @@ startFen = 9k/QQQQQQQQQQ/10/10/10/10/10/10/QQQQQQQQQQ/KQQQQQQQQQ w - - 0 1
     variants.parse_istream<false>(iss);
 
     // Ensure checkedMoveBuffer is classified at parse time before UCI::init_variant().
-    const Variant* dropforms = variants.get("overflow-dropforms");
-    assert(dropforms && dropforms->checkedMoveBuffer);
-    verify_overflow_parity("overflow-dropforms", dropforms->startFen, 4901);
+    const Variant* many = variants.get("many-types");
+    assert(many && popcount(many->pieceTypes) == 21);
+    verify_move_parity("many-types", {}, 20, false);
+    verify_move_parity("bounded-hopper", {}, 4, false);
+    verify_move_parity("bounded-universal", {}, 3500, false);
 
-    const Variant* uni8 = variants.get("overflow-universal-8x8");
-    assert(uni8 && uni8->checkedMoveBuffer);
-    verify_overflow_parity("overflow-universal-8x8", uni8->startFen, 3500);
-
+    verify_move_parity("overflow-dropforms", {}, 4901);
+    verify_move_parity("overflow-universal-8x8", {}, 3500);
 #ifdef LARGEBOARDS
-    const Variant* uni10 = variants.get("overflow-universal-10x10");
-    assert(uni10 && uni10->checkedMoveBuffer);
-    verify_overflow_parity("overflow-universal-10x10", uni10->startFen, 9607);
-
-    const Variant* promo10 = variants.get("overflow-promotions-10x10");
-    assert(promo10 && promo10->checkedMoveBuffer);
-    verify_overflow_parity("overflow-promotions-10x10", promo10->startFen, 6753);
-
-    const Variant* promoNoSelf10 = variants.get("overflow-promotions-noself-10x10");
-    assert(promoNoSelf10 && promoNoSelf10->checkedMoveBuffer);
-    verify_overflow_parity("overflow-promotions-noself-10x10", promoNoSelf10->startFen, 4097);
+    verify_move_parity("overflow-universal-10x10", {}, 9607);
+    verify_move_parity("overflow-promotions-10x10", {}, 6753);
+    verify_move_parity("overflow-promotions-noself-10x10", {}, 4097);
 #endif
+}
+
+static void test_append_at_capacity() {
+    const Variant* v = variants.get("chess");
+    UCI::init_variant(v);
+    StateInfo st{};
+    Position pos;
+    pos.set(v, v->startFen, false, &st, nullptr);
+
+    MoveBuffer buffer(0);
+    assert(buffer.acquired());
+    const size_t offset = buffer.capacity() - 1;
+    std::fill_n(buffer.data(), buffer.capacity(), ExtMove{MOVE_NULL, 42});
+    const size_t end = generate<LEGAL>(pos, buffer, offset);
+    assert(end == offset + 20 && end <= buffer.capacity());
+    for (size_t i = 0; i < offset; ++i)
+        assert(buffer.data()[i].move == MOVE_NULL && buffer.data()[i].value == 42);
+    for (size_t i = offset; i < end; ++i)
+        assert(buffer.data()[i].value == 0);
+}
+
+static void test_deferred_capture_bases() {
+    const Variant* v = variants.get("spell-chess");
+    UCI::init_variant(v);
+    StateInfo st{};
+    Position pos;
+    // Rxb7 wins a queen, Qxd5 loses to Rxd5. Saving the latter must not
+    // overwrite the base for the former before Freeze moves are expanded.
+    pos.set(v, "3r3k/pqp5/8/3p4/8/8/8/1R1Q3K[F] w - - 0 1", false, &st, nullptr);
+    const auto picked = picker_legal_set(pos, Depth(1));
+    std::string text = "f@g7,b1b7";
+    Move freeze = UCI::to_move(pos, text);
+    assert(freeze != MOVE_NONE && picked.count(freeze));
 }
 
 static void test_spell_chess_overflow_stages() {
@@ -320,24 +361,26 @@ int main(int argc, char** argv) {
         variants.parse_istream<false>(file);
     }
 
+    test_append_at_capacity();
+    test_deferred_capture_bases();
     test_checked_move_buffer_classification();
     test_fast_path_dense_positions();
 
     // Duck (> 5,000 moves, exceeding DEFAULT_MOVE_BUFFER_CAPACITY = 4096)
-    verify_overflow_parity("duck", "4Q2Q/Q6Q/8/4k3/8/8/Q6Q/4K2Q w - - 0 1", 5000);
+    verify_move_parity("duck", "4Q2Q/Q6Q/8/4k3/8/8/Q6Q/4K2Q w - - 0 1", 5000);
 
 #ifdef LARGEBOARDS
     // Amazons (> 8,000 moves, exceeding DEFAULT_MOVE_BUFFER_CAPACITY = 4096)
-    verify_overflow_parity("amazons", "QQQQQQQQQQ/10/10/10/10/10/10/10/10/QQQQQQQQQq w - - 0 1", 8000);
+    verify_move_parity("amazons", "QQQQQQQQQQ/10/10/10/10/10/10/10/10/QQQQQQQQQq w - - 0 1", 8000);
 #endif
 
     // Hostage chess with multiple prison pieces
-    verify_overflow_parity("hostage", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[QRBNPqrbnp] w KQkq - 0 1", 20);
+    verify_move_parity("hostage", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[QRBNPqrbnp] w KQkq - 0 1", 20);
 
 #ifdef LARGEBOARDS
     // DOS Laser Chess (rotateAfterMove)
     if (variants.get("dos-laser-chess"))
-        verify_overflow_parity("dos-laser-chess", variants.get("dos-laser-chess")->startFen, 50);
+        verify_move_parity("dos-laser-chess", {}, 50);
 #endif
 
     test_spell_chess_overflow_stages();

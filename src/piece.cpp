@@ -996,24 +996,6 @@ bool validate_custom_piece_betza(const std::string& betza, const std::string& na
     return bool(p);
 }
 
-bool custom_piece_has_wide_fanout(const std::string& betza, const Variant* variant) {
-    if (betza.empty())
-        return false;
-    std::unique_ptr<PieceInfo> pi(from_betza(betza, "", variant));
-    if (!pi)
-        return false;
-    for (int init = 0; init < 2; ++init)
-        for (int mod = 0; mod < MOVE_MODALITY_NB; ++mod)
-        {
-            if (pi->tupleSteps[init][mod].size() > 32)
-                return true;
-            for (const auto& kv : pi->universalHopper[init][mod])
-                if (kv.second.hurdlesMax > 1 || kv.second.postMax > 1)
-                    return true;
-        }
-    return false;
-}
-
 bool parse_blast_pattern(const std::string& pattern,
                          std::vector<std::pair<int, int>>& offsets,
                          bool& includeCenter) {

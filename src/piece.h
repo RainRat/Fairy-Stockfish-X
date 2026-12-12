@@ -384,7 +384,6 @@ private:
 extern PieceMap pieceMap;
 
 bool validate_custom_piece_betza(const std::string& betza, const std::string& name, const Variant* variant = nullptr);
-bool custom_piece_has_wide_fanout(const std::string& betza, const Variant* variant = nullptr);
 bool parse_blast_pattern(const std::string& pattern,
                          std::vector<std::pair<int, int>>& offsets,
                          bool& includeCenter);

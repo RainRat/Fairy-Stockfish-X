@@ -2815,18 +2815,12 @@ Variant* Variant::conclude() {
     const Bitboard boardBb = filesBb & ranksBb;
 
     bool hasHostageExchange = false;
-    bool hasPullingMove = false;
-    bool hasWideCustomPiece = false;
     size_t totalDropForms = 0;
     for (PieceSet ps = pieceTypes; ps; )
     {
         PieceType pt = pop_lsb(ps);
         if (captureType == PRISON && hostageExchange[pt] != NO_PIECE_SET)
             hasHostageExchange = true;
-        if (pullingStrength[pt] > 0)
-            hasPullingMove = true;
-        if (is_custom(pt))
-            hasWideCustomPiece |= custom_piece_has_wide_fanout(customPiece[pt - CUSTOM_PIECES], this);
         if (pieceDrops)
         {
             PieceSet forms = dropPieceTypes[pt];
@@ -2840,7 +2834,6 @@ Variant* Variant::conclude() {
         }
     }
     const size_t boardArea = size_t(maxFile + 1) * size_t(maxRank + 1);
-    const size_t pieceTypeCount = count_pieces(pieceTypes);
     const bool multiplicativeWalling = (wallingRule == DUCK || wallingRule == ARROW
                                         || wallingRule == EDGE || wallingRule == STATIC)
                                     && !wallOrMove;
@@ -2893,6 +2886,9 @@ Variant* Variant::conclude() {
 
             for (size_t k = 0; k <= boardArea; ++k)
             {
+                // Ordinary targets are bitboards, including tuple leapers and
+                // hoppers. Each origin has one mover type. Count type choices
+                // separately where they create distinct drops or promotions.
                 const size_t basePairs = colorSelfCapture
                                        ? k * (boardArea > 0 ? boardArea - 1 : 0)
                                        : k * (boardArea - k);
@@ -2920,15 +2916,13 @@ Variant* Variant::conclude() {
                      || hasHostageExchange
                      || multiEmitterLaser
                      || seirawanGating
-                     || hasWideCustomPiece
                      || hasPushing
                      || boardArea > 120
                      || hookPieceTypes != NO_PIECE_SET
                      || twoStepPieceTypes != NO_PIECE_SET
                      || cloneMoveTypes != NO_PIECE_SET
                      || edgeInsertTypes != NO_PIECE_SET
-                     || hasPullingMove
-                     || pieceTypeCount > 20
+                     || hasPulling
                      || maxTotalMoves > size_t(DEFAULT_MOVE_BUFFER_CAPACITY);
 
     connectLineMasks.clear();

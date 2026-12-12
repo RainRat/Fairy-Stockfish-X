@@ -104,7 +104,7 @@ void MoveBuffer::acquire(size_t minCapacity) {
   }
 
   MoveBufferSlot& slot = pool.slots[idx];
-  if (slot.capacity < minCapacity)
+  if (!slot.data || slot.capacity < minCapacity)
   {
       size_t newCap = next_move_buffer_capacity(slot.capacity, minCapacity);
       slot.data = allocate_move_array(newCap);
@@ -185,16 +185,8 @@ namespace {
       assert(startOffset <= buf.capacity());
     }
 
-    void push(Move m) {
-      if constexpr (Checked)
-      {
-          if (FSX_UNLIKELY(cur == capEnd))
-              grow();
-      }
-      *cur++ = m;
-    }
-
-    void push(Move m, int value) {
+    // Potion expansion copies the base score even for unscored move lists.
+    void push(Move m, int value = 0) {
       if constexpr (Checked)
       {
           if (FSX_UNLIKELY(cur == capEnd))
@@ -2329,7 +2321,11 @@ namespace {
 
   template<Color Us, GenType Type>
   size_t generate_all_base(const Position& pos, MoveBuffer& buffer, size_t startOffset) {
-    if (pos.variant()->checkedMoveBuffer)
+    // The variant bound covers a fresh list. A caller may already have
+    // filled part of this buffer (e.g. deferred losing captures).
+    assert(startOffset <= buffer.capacity());
+    if (pos.variant()->checkedMoveBuffer
+        || buffer.capacity() - startOffset < DEFAULT_MOVE_BUFFER_CAPACITY)
     {
         MoveSink<true> sink(buffer, startOffset);
         generate_all_impl<Us, Type>(pos, sink);

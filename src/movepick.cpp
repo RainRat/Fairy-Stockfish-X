@@ -43,6 +43,9 @@ namespace {
   // a given limit. The order of moves smaller than the limit is left unspecified.
   void partial_insertion_sort(ExtMove* begin, ExtMove* end, int limit) {
 
+    if (begin == end)
+        return;
+
     for (ExtMove *sortedEnd = begin, *p = begin + 1; p < end; ++p)
         if (p->value >= limit)
         {
@@ -403,9 +406,12 @@ top:
 
   case GOOD_CAPTURE:
       if (select<Best>([&](){
-                       return (pos.see_pruning_unreliable(*cur) || pos.see_ge(*cur, Value(-69 * cur->value / 1024 - 500 * (pos.captures_to_hand() && pos.gives_check(*cur)))))?
-                              // Move losing capture to endBadCaptures to be tried later
-                              true : (*endBadCaptures++ = *cur, false); }))
+                       if (pos.see_pruning_unreliable(*cur)
+                           || pos.see_ge(*cur, Value(-69 * cur->value / 1024 - 500 * (pos.captures_to_hand() && pos.gives_check(*cur)))))
+                           return true;
+                       // Deferred potion expansion still needs every base capture.
+                       std::swap(*endBadCaptures++, *cur);
+                       return false; }))
           return *(cur - 1);
 
       endBadCapturesOffset = size_t(endBadCaptures - moveList);
