@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <limits>
 
 #include "partner.h"
 #include "search.h"
@@ -28,6 +29,26 @@
 namespace Stockfish {
 
 TimeManagement Time; // Our global time management object
+
+namespace {
+
+// Time limits come from UCI input; keep horizon and scaling arithmetic from
+// wrapping on values that pass the input checks but exceed 64-bit products.
+TimePoint saturating_add(TimePoint a, TimePoint b) {
+  const TimePoint maxTime = std::numeric_limits<TimePoint>::max();
+  if (a < 0 || b < 0)
+      return a + b;
+  return a > maxTime - b ? maxTime : a + b;
+}
+
+TimePoint saturating_mul(TimePoint a, TimePoint b) {
+  const TimePoint maxTime = std::numeric_limits<TimePoint>::max();
+  if (a <= 0 || b <= 0)
+      return 0;
+  return a > maxTime / b ? maxTime : a * b;
+}
+
+} // namespace
 
 
 /// TimeManagement::init() is called at the beginning of the search and calculates
@@ -52,11 +73,11 @@ void TimeManagement::init(const Position& pos, Search::LimitsType& limits, Color
   if (npmsec)
   {
       if (!availableNodes) // Only once at game start
-          availableNodes = npmsec * limits.time[us]; // Time is in msec
+          availableNodes = saturating_mul(npmsec, limits.time[us]); // Time is in msec
 
       // Convert from milliseconds to nodes
       limits.time[us] = TimePoint(availableNodes);
-      limits.inc[us] *= npmsec;
+      limits.inc[us] = saturating_mul(limits.inc[us], npmsec);
       limits.npmsec = npmsec;
   }
 
@@ -66,8 +87,10 @@ void TimeManagement::init(const Position& pos, Search::LimitsType& limits, Color
   int mtg = limits.movestogo ? std::min(limits.movestogo, 50) : 50;
 
   // Make sure timeLeft is > 0 since we may use it as a divisor
-  TimePoint timeLeft =  std::max(TimePoint(1),
-      limits.time[us] + limits.inc[us] * (mtg - 1) - moveOverhead * (2 + mtg));
+  TimePoint horizon = saturating_add(limits.time[us],
+      saturating_mul(limits.inc[us], TimePoint(mtg - 1)));
+  TimePoint timeLeft = std::max(TimePoint(1),
+      horizon - moveOverhead * (2 + mtg));
 
   // Adjust time management for four-player variants
   if (pos.two_boards())
@@ -85,7 +108,7 @@ void TimeManagement::init(const Position& pos, Search::LimitsType& limits, Color
 
   // A user may scale time usage by setting UCI option "Slow Mover"
   // Default is 100 and changing this value will probably lose elo.
-  timeLeft = slowMover * timeLeft / 100;
+  timeLeft = saturating_mul(slowMover, timeLeft) / 100;
   timeLeft = std::max(TimePoint(1), timeLeft);
 
   // x basetime (+ z increment)
@@ -114,7 +137,7 @@ void TimeManagement::init(const Position& pos, Search::LimitsType& limits, Color
                                             maxScale * optimumTime)));
 
   if (Options["Ponder"])
-      optimumTime += optimumTime / 4;
+      optimumTime = saturating_add(optimumTime, optimumTime / 4);
 }
 
 } // namespace Stockfish

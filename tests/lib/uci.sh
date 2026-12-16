@@ -220,113 +220,124 @@ fsx_uci_filter_stderr() {
   fi
 }
 
+fsx_uci_persistent_timeout_cleanup() {
+  if [[ "${FSX_UCI_WORKER_LOCK_HELD:-0}" == 1 ]]; then
+    fsx_uci_worker_stop "${FSX_UCI_WORKER_LOCK_DIR:-${FSX_UCI_WORKER_DIR:-}}"
+    FSX_UCI_WORKER_LOCK_HELD=0
+  fi
+  exit 124
+}
+
 fsx_uci_run_persistent_inner() {
   local engine="$1"
   local variant_path="$2"
   local variant="$3"
   local cmds="$4"
   local wdir="${FSX_UCI_WORKER_DIR}"
-  local desired_key timeout_secs rc=0
+  local desired_key timeout_secs
   desired_key="${engine}|$(fsx_uci_file_stamp "$engine")|${variant_path}|$(fsx_uci_file_digest "$variant_path")"
   timeout_secs=$(fsx_uci_timeout_seconds)
 
-  (
-    exec 9>"${wdir}/worker.lock"
-    flock 9
+  FSX_UCI_WORKER_LOCK_DIR="$wdir"
+  FSX_UCI_WORKER_LOCK_HELD=0
+  exec 9>"${wdir}/worker.lock"
+  trap fsx_uci_persistent_timeout_cleanup TERM INT
+  flock 9
+  FSX_UCI_WORKER_LOCK_HELD=1
 
-    local alive=0 cur_pid="" cur_key=""
-    if [[ -f "${wdir}/pid" && -f "${wdir}/key" && -p "${wdir}/in.fifo" && -p "${wdir}/out.fifo" ]]; then
-      cur_pid=$(<"${wdir}/pid")
-      cur_key=$(<"${wdir}/key")
-      if [[ "$cur_key" == "$desired_key" && "$cur_pid" =~ ^[0-9]+$ ]] && kill -0 "$cur_pid" 2>/dev/null; then
-        alive=1
-      fi
+  local alive=0 cur_pid="" cur_key=""
+  if [[ -f "${wdir}/pid" && -f "${wdir}/key" && -p "${wdir}/in.fifo" && -p "${wdir}/out.fifo" ]]; then
+    cur_pid=$(<"${wdir}/pid")
+    cur_key=$(<"${wdir}/key")
+    if [[ "$cur_key" == "$desired_key" && "$cur_pid" =~ ^[0-9]+$ ]] && kill -0 "$cur_pid" 2>/dev/null; then
+      alive=1
     fi
+  fi
 
-    if (( ! alive )); then
-      fsx_uci_worker_stop "$wdir"
-      mkfifo "${wdir}/in.fifo" "${wdir}/out.fifo"
-      : > "${wdir}/err.file"
-      (
-        exec 3<>"${wdir}/in.fifo" 4<>"${wdir}/out.fifo"
-        exec "$engine" <&3 >&4 3>&- 4>&- 9>&- 2>"${wdir}/err.file"
-      ) </dev/null >/dev/null 2>&1 &
-      cur_pid=$!
-      printf '%s\n' "$cur_pid" > "${wdir}/pid"
-      printf '%s\n' "$desired_key" > "${wdir}/key"
+  if (( ! alive )); then
+    fsx_uci_worker_stop "$wdir"
+    mkfifo "${wdir}/in.fifo" "${wdir}/out.fifo"
+    : > "${wdir}/err.file"
+    (
+      exec 3<>"${wdir}/in.fifo" 4<>"${wdir}/out.fifo"
+      exec "$engine" <&3 >&4 3>&- 4>&- 9>&- 2>"${wdir}/err.file"
+    ) </dev/null >/dev/null 2>&1 &
+    cur_pid=$!
+    printf '%s\n' "$cur_pid" > "${wdir}/pid"
+    printf '%s\n' "$desired_key" > "${wdir}/key"
 
-      printf 'uci\nsetoption name VariantPath value %s\nisready\n' "$variant_path" > "${wdir}/in.fifo"
-      local init_line init_ok=0
-      while IFS= read -t "$timeout_secs" -r init_line; do
-        if [[ "$init_line" == "readyok" ]]; then
-          init_ok=1
-          break
-        fi
-      done < "${wdir}/out.fifo"
-      if (( ! init_ok )); then
-        fsx_uci_worker_stop "$wdir"
-        exit 124
-      fi
-    fi
-
-    local err_before=0 err_after=0 needs_perft=0
-    err_before=$(wc -c < "${wdir}/err.file")
-    if LC_ALL=C grep -Eq '^[[:space:]]*go[[:space:]]+perft[[:space:]]+[0-9]+[[:space:]]*$' <<< "$cmds"; then
-      needs_perft=1
-    fi
-
-    # The appended isready plus any isready lines inside cmds each produce
-    # a readyok; consume all of them so leftover output cannot desync the
-    # next query on this worker. Count under LC_ALL=C so the whitespace
-    # trim matches the engine tokenizer (ASCII isspace): in UTF-8 locales
-    # bash [[:space:]] also trims e.g. U+2003, which the engine does not
-    # treat as whitespace, and counting such a line would wait forever
-    # for a readyok that never comes.
-    local expected_ready
-    expected_ready=$(
-      export LC_ALL=C
-      ready_n=1
-      while IFS= read -r ready_line || [[ -n "$ready_line" ]]; do
-        ready_line="${ready_line#"${ready_line%%[![:space:]]*}"}"
-        ready_line="${ready_line%"${ready_line##*[![:space:]]}"}"
-        if [[ "$ready_line" == "isready" ]]; then
-          ready_n=$((ready_n + 1))
-        fi
-      done <<< "$cmds"
-      printf '%s' "$ready_n"
-    )
-
-    printf 'setoption name UCI_Variant value %s\n%s\nisready\n' "$variant" "$cmds" > "${wdir}/in.fifo"
-
-    local line ready_count=0 got_perft=0
-    while IFS= read -t "$timeout_secs" -r line; do
-      if [[ "$line" == "readyok" ]]; then
-        ready_count=$((ready_count + 1))
-        if (( ready_count >= expected_ready && (!needs_perft || got_perft) )); then
-          break
-        fi
-        continue
-      fi
-      printf '%s\n' "$line"
-      if (( needs_perft )) && [[ "$line" == "Nodes searched: "* ]]; then
-        got_perft=1
-        if (( ready_count >= expected_ready )); then
-          break
-        fi
+    printf 'uci\nsetoption name VariantPath value %s\nisready\n' "$variant_path" > "${wdir}/in.fifo"
+    local init_line init_ok=0
+    while IFS= read -t "$timeout_secs" -r init_line; do
+      if [[ "$init_line" == "readyok" ]]; then
+        init_ok=1
+        break
       fi
     done < "${wdir}/out.fifo"
-
-    err_after=$(wc -c < "${wdir}/err.file")
-    if (( err_after > err_before )); then
-      tail -c "+$((err_before + 1))" "${wdir}/err.file" | fsx_uci_filter_stderr
-    fi
-
-    if (( ready_count < expected_ready || (needs_perft && ! got_perft) )); then
+    if (( ! init_ok )); then
       fsx_uci_worker_stop "$wdir"
+      FSX_UCI_WORKER_LOCK_HELD=0
       exit 124
     fi
-  ) || rc=$?
-  return "$rc"
+  fi
+
+  local err_before=0 err_after=0 needs_perft=0
+  err_before=$(wc -c < "${wdir}/err.file")
+  if LC_ALL=C grep -Eq '^[[:space:]]*go[[:space:]]+perft[[:space:]]+[0-9]+[[:space:]]*$' <<< "$cmds"; then
+    needs_perft=1
+  fi
+
+  # The appended isready plus any isready lines inside cmds each produce
+  # a readyok; consume all of them so leftover output cannot desync the
+  # next query on this worker. Count under LC_ALL=C so the whitespace
+  # trim matches the engine tokenizer (ASCII isspace): in UTF-8 locales
+  # bash [[:space:]] also trims e.g. U+2003, which the engine does not
+  # treat as whitespace, and counting such a line would wait forever
+  # for a readyok that never comes.
+  local expected_ready
+  expected_ready=$(
+    export LC_ALL=C
+    ready_n=1
+    while IFS= read -r ready_line || [[ -n "$ready_line" ]]; do
+      ready_line="${ready_line#"${ready_line%%[![:space:]]*}"}"
+      ready_line="${ready_line%"${ready_line##*[![:space:]]}"}"
+      if [[ "$ready_line" == "isready" ]]; then
+        ready_n=$((ready_n + 1))
+      fi
+    done <<< "$cmds"
+    printf '%s' "$ready_n"
+  )
+
+  printf 'setoption name UCI_Variant value %s\n%s\nisready\n' "$variant" "$cmds" > "${wdir}/in.fifo"
+
+  local line ready_count=0 got_perft=0
+  while IFS= read -t "$timeout_secs" -r line; do
+    if [[ "$line" == "readyok" ]]; then
+      ready_count=$((ready_count + 1))
+      if (( ready_count >= expected_ready && (!needs_perft || got_perft) )); then
+        break
+      fi
+      continue
+    fi
+    printf '%s\n' "$line"
+    if (( needs_perft )) && [[ "$line" == "Nodes searched: "* ]]; then
+      got_perft=1
+      if (( ready_count >= expected_ready )); then
+        break
+      fi
+    fi
+  done < "${wdir}/out.fifo"
+
+  err_after=$(wc -c < "${wdir}/err.file")
+  if (( err_after > err_before )); then
+    tail -c "+$((err_before + 1))" "${wdir}/err.file" | fsx_uci_filter_stderr
+  fi
+
+  if (( ready_count < expected_ready || (needs_perft && ! got_perft) )); then
+    fsx_uci_worker_stop "$wdir"
+    FSX_UCI_WORKER_LOCK_HELD=0
+    exit 124
+  fi
 }
 
 fsx_uci_run_persistent() {
@@ -334,21 +345,17 @@ fsx_uci_run_persistent() {
   local variant_path="$2"
   local variant="$3"
   local cmds="$4"
-  local wdir="${FSX_UCI_WORKER_DIR}"
   local rc=0
 
   # Bound lock acquisition, FIFO opens/writes, and response reads as one
-  # transaction. A timed-out request must also retire its worker so the next
-  # call can start with fresh FIFOs and a live engine.
+  # transaction. Cleanup happens inside fsx_uci_run_persistent_inner while
+  # it owns the worker lock; timing out while waiting for the lock must
+  # leave the active worker untouched.
   timeout "${UCI_TIMEOUT:-60s}" bash -c '
     source "$1"
     shift
     fsx_uci_run_persistent_inner "$@"
   ' _ "${UCI_LIB_DIR}/uci.sh" "$engine" "$variant_path" "$variant" "$cmds" || rc=$?
-
-  if (( rc != 0 )); then
-    fsx_uci_worker_stop "$wdir"
-  fi
   return "$rc"
 }
 
@@ -418,11 +425,20 @@ declare -A FSX_VARIANT_CATALOG_LOADED=()
 declare -A FSX_VARIANT_CATALOG_OUTPUT=()
 declare -A FSX_VARIANT_CATALOG_NAMES=()
 
+fsx_variant_catalog_cache_key() {
+  local engine="$1"
+  local variant_path="$2"
+  local variant_digest="${3:-$(fsx_uci_file_digest "$variant_path")}"
+  printf '%s\x1f%s\x1f%s\x1f%s' \
+    "${engine}" "$(fsx_uci_file_stamp "$engine")" "${variant_path}" "${variant_digest}"
+}
+
 fsx_variant_catalog_ensure() {
   local engine="$1"
   local variant_path="${2:-${VARIANTS}}"
   local variant_digest="$(fsx_uci_file_digest "$variant_path")"
-  local cache_key="${engine}"$'\x1f'"${variant_path}"$'\x1f'"${variant_digest}"
+  local cache_key
+  cache_key=$(fsx_variant_catalog_cache_key "$engine" "$variant_path" "$variant_digest")
 
   if [[ -z "${FSX_VARIANT_CATALOG_LOADED["$cache_key"]:-}" ]]; then
     local disk_file="" cat_out="" probe_status=0 catalog_ok=0
@@ -484,7 +500,8 @@ fsx_variant_catalog() {
   local engine="$1"
   local variant_path="${2:-${VARIANTS}}"
   local variant_digest="$(fsx_uci_file_digest "$variant_path")"
-  local cache_key="${engine}"$'\x1f'"${variant_path}"$'\x1f'"${variant_digest}"
+  local cache_key
+  cache_key=$(fsx_variant_catalog_cache_key "$engine" "$variant_path" "$variant_digest")
 
   fsx_variant_catalog_ensure "$engine" "$variant_path"
   printf '%s' "${FSX_VARIANT_CATALOG_OUTPUT["$cache_key"]}"
@@ -497,7 +514,8 @@ fsx_variant_listed_in_catalog() {
   local variant="$2"
   local variant_path="${3:-${VARIANTS}}"
   local variant_digest="$(fsx_uci_file_digest "$variant_path")"
-  local cache_key="${engine}"$'\x1f'"${variant_path}"$'\x1f'"${variant_digest}"
+  local cache_key
+  cache_key=$(fsx_variant_catalog_cache_key "$engine" "$variant_path" "$variant_digest")
 
   fsx_variant_catalog_ensure "$engine" "$variant_path"
   [[ "${FSX_VARIANT_CATALOG_NAMES["$cache_key"]}" == *" ${variant} "* ]]
@@ -508,7 +526,8 @@ probe_variant_available() {
   local variant="$2"
   local variant_path="${3:-${VARIANTS}}"
   local variant_digest="$(fsx_uci_file_digest "$variant_path")"
-  local out status=1 cache_key="${engine}"$'\x1f'"${variant_path}"$'\x1f'"${variant_digest}"
+  local out status=1 cache_key
+  cache_key=$(fsx_variant_catalog_cache_key "$engine" "$variant_path" "$variant_digest")
 
   fsx_variant_load_metadata "$variant_path" "$variant_digest"
   local metadata_key="${variant_path}::${variant}"

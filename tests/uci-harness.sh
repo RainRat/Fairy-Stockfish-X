@@ -64,6 +64,26 @@ done
 MOCK
 chmod +x "$WORK_DIR/catalog-engine"
 
+cat > "$WORK_DIR/chatty-engine" <<'MOCK'
+#!/usr/bin/env bash
+count_file="$FSX_MOCK_COUNT_FILE"
+count=0
+[[ ! -f "$count_file" ]] || read -r count < "$count_file"
+count=$((count + 1))
+printf '%s\n' "$count" > "$count_file"
+while IFS= read -r line; do
+  if [[ "$line" == isready ]]; then
+    printf 'readyok\n'
+  elif [[ "$line" == d ]]; then
+    for ((i = 0; i < 100; ++i)); do
+      printf 'info string still working\n'
+      sleep 0.05
+    done
+  fi
+done
+MOCK
+chmod +x "$WORK_DIR/chatty-engine"
+
 # A worker that dies just after its initial readyok must time out the whole
 # request and be retired. The next request must start another engine process.
 export FSX_MOCK_COUNT_FILE="$WORK_DIR/worker-starts"
@@ -97,6 +117,66 @@ fi
 (( second_status == 0 )) || fail "request after worker timeout failed (${second_status})"
 [[ "$(<"$FSX_MOCK_COUNT_FILE")" == 2 ]] \
   || fail "expected a fresh worker after timeout"
+
+# A request that times out while waiting for the worker lock must not stop
+# or unlink the worker owned by the active request.
+contention_dir="$WORK_DIR/contention-worker"
+mkdir -p "$contention_dir"
+contention_live_pid=""
+sleep 30 &
+contention_live_pid=$!
+printf '%s\n' "$contention_live_pid" > "$contention_dir/pid"
+printf 'other-request-key\n' > "$contention_dir/key"
+mkfifo "$contention_dir/in.fifo" "$contention_dir/out.fifo"
+: > "$contention_dir/err.file"
+(
+  exec 8>"$contention_dir/worker.lock"
+  flock 8
+  : > "$WORK_DIR/contention-locked"
+  sleep 2
+) &
+contention_lock_holder=$!
+for _ in $(seq 1 100); do
+  [[ -f "$WORK_DIR/contention-locked" ]] && break
+  sleep 0.02
+done
+[[ -f "$WORK_DIR/contention-locked" ]] || fail "lock contention setup timed out"
+contention_status=0
+FSX_UCI_WORKER_DIR="$contention_dir" UCI_TIMEOUT=0.5s \
+  fsx_uci_run_persistent "$WORK_DIR/exit-after-ready" "$VARIANTS" chess "position startpos" \
+  >"$WORK_DIR/contention.out" 2>&1 || contention_status=$?
+(( contention_status == 124 )) \
+  || fail "lock-contention request status=${contention_status}"
+kill -0 "$contention_live_pid" 2>/dev/null \
+  || fail "lock-contention timeout killed the active worker"
+[[ "$(<"$contention_dir/pid")" == "$contention_live_pid" ]] \
+  || fail "lock-contention timeout removed the active worker state"
+kill "$contention_live_pid" 2>/dev/null || true
+wait "$contention_live_pid" 2>/dev/null || true
+wait "$contention_lock_holder" 2>/dev/null || true
+
+# A timeout during an actual transaction must retire the worker under the
+# lock and allow the next request to start a fresh worker.
+export FSX_UCI_WORKER_DIR="$WORK_DIR/chatty-worker-state"
+mkdir -p "$FSX_UCI_WORKER_DIR"
+export FSX_MOCK_COUNT_FILE="$WORK_DIR/chatty-starts"
+transaction_status=0
+UCI_TIMEOUT=1s run_uci_cmds "$WORK_DIR/chatty-engine" "$VARIANTS" chess "d" \
+  >"$WORK_DIR/transaction.out" 2>&1 || transaction_status=$?
+(( transaction_status == 124 )) \
+  || fail "chatty worker request status=${transaction_status}"
+[[ ! -e "$FSX_UCI_WORKER_DIR/pid" && ! -e "$FSX_UCI_WORKER_DIR/out.fifo" ]] \
+  || fail "timed-out transaction did not retire its worker"
+transaction_retry_status=0
+UCI_TIMEOUT=1s run_uci_cmds "$WORK_DIR/exit-after-ready" "$VARIANTS" chess "position startpos" \
+  >"$WORK_DIR/transaction-retry.out" 2>&1 || transaction_retry_status=$?
+(( transaction_retry_status == 0 )) \
+  || fail "request after transaction timeout failed (${transaction_retry_status})"
+[[ "$(<"$FSX_MOCK_COUNT_FILE")" == 2 ]] \
+  || fail "expected a fresh worker after transaction timeout"
+fsx_uci_worker_stop "$WORK_DIR/chatty-worker-state"
+export FSX_UCI_WORKER_DIR="$WORK_DIR/worker"
+export FSX_MOCK_COUNT_FILE="$WORK_DIR/worker-starts"
 
 # Catalogs must track the INI contents both across shells (disk cache) and in
 # one shell (associative-array cache), even when size and mtime are unchanged.
@@ -136,6 +216,57 @@ export FSX_UCI_CACHE_DIR="$memory_cache"
 fsx_variant_listed_in_catalog "$WORK_DIR/catalog-engine" reviewaaa "$memory_ini" || fail "missing initial catalog entry"
 write_ini reviewbbb "$memory_ini"
 fsx_variant_listed_in_catalog "$WORK_DIR/catalog-engine" reviewbbb "$memory_ini" || fail "stale in-memory catalog"
+
+# Replacing the engine at the same path must invalidate the in-memory catalog
+# for every reader without re-sourcing the library.
+replace_engine="$WORK_DIR/replace-engine"
+replace_ini="$WORK_DIR/replace.ini"
+printf '[alpha:chess]\n[beta:chess]\n' > "$replace_ini"
+cat > "$replace_engine" <<'MOCK'
+#!/usr/bin/env bash
+while IFS= read -r line; do
+  case "$line" in
+    uci)
+      printf 'option name UCI_Variant type combo default alpha var alpha\n'
+      printf 'uciok\n'
+      ;;
+    quit) exit 0 ;;
+  esac
+done
+MOCK
+chmod +x "$replace_engine"
+fsx_variant_catalog "$replace_engine" "$replace_ini" | grep -Fq 'var alpha' \
+  || fail "initial engine catalog missing alpha"
+fsx_variant_listed_in_catalog "$replace_engine" alpha "$replace_ini" \
+  || fail "initial engine catalog did not list alpha"
+( probe_variant_available "$replace_engine" alpha "$replace_ini" ) \
+  || fail "initial probe rejected alpha"
+cat > "$replace_engine" <<'MOCK'
+#!/usr/bin/env bash
+# Replaced with a larger script that lists a different variant.
+while IFS= read -r line; do
+  case "$line" in
+    uci)
+      printf 'option name UCI_Variant type combo default beta var beta\n'
+      printf 'uciok\n'
+      ;;
+    quit) exit 0 ;;
+  esac
+done
+MOCK
+chmod +x "$replace_engine"
+fsx_variant_catalog "$replace_engine" "$replace_ini" | grep -Fq 'var beta' \
+  || fail "replaced engine catalog still stale"
+fsx_variant_listed_in_catalog "$replace_engine" beta "$replace_ini" \
+  || fail "replaced engine catalog did not list beta"
+if fsx_variant_listed_in_catalog "$replace_engine" alpha "$replace_ini"; then
+  fail "replaced engine catalog still lists removed alpha"
+fi
+( probe_variant_available "$replace_engine" beta "$replace_ini" ) \
+  || fail "replaced probe rejected beta"
+if ( probe_variant_available "$replace_engine" alpha "$replace_ini" ); then
+  fail "replaced probe accepted removed alpha"
+fi
 
 # Keep both lookups in this shell so they share the metadata cache.
 printf '[base:chess]\nmaxFile = j\n[child:base]\n' > "$memory_ini"

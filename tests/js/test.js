@@ -1093,6 +1093,22 @@ describe('ffish.readGamePGN(pgn)', function () {
      game.delete();
   });
 
+  it("it keeps results touching a variation and following games", () => {
+     for (const result of ['1-0', '0-1', '1/2-1/2']) {
+       const game = ffish.readGamePGN(
+         `1.e4 e5(1...c5)${result}\n\n[Event "Next"]\n\n1.d4 *`
+       );
+       chai.expect(game.mainlineMoves()).to.equal('e2e4 e7e5');
+       game.delete();
+     }
+     const second = ffish.readGamePGN(
+       '[Event "One"]\n\n1.c4(1.d4)1/2-1/2\n\n[Event "Two"]\n\n1.Nf3 *\n'
+     );
+     chai.expect(second.headers('Event')).to.equal('One');
+     chai.expect(second.mainlineMoves()).to.equal('c2c4');
+     second.delete();
+  });
+
   it("it treats semicolon text as a line comment", () => {
      const game = ffish.readGamePGN(
        '[Variant "chess"]\n\n1. e4 ; ignore this rest of the line\n1... e5 *'

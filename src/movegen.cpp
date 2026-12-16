@@ -2323,7 +2323,6 @@ namespace {
   size_t generate_all_base(const Position& pos, MoveBuffer& buffer, size_t startOffset) {
     // The variant bound covers a fresh list. A caller may already have
     // filled part of this buffer (e.g. deferred losing captures).
-    assert(startOffset <= buffer.capacity());
     if (FSX_UNLIKELY(startOffset > buffer.capacity()))
     {
         std::cerr << "Move buffer start offset " << startOffset

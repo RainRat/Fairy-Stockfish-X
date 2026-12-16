@@ -116,6 +116,10 @@ $(expect_engine_setup)
    expect "info string error: invalid argument for 'time'"
    send "isready\n"
    expect "readyok"
+   send "go byoyomi 200000000000000000 depth 1\n"
+   expect "bestmove"
+   send "isready\n"
+   expect "readyok"
    send "quit\n"
    expect eof
 EOF

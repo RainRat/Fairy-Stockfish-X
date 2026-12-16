@@ -858,8 +858,10 @@ Game read_game_pgn(std::string pgn) {
         }
 
         // Movetext RAV (Recursive Annotation Variation)
+        bool hadRAV = false;
         size_t openedRAV = 0;
         if (pgn[curIdx] == '(') {
+          hadRAV = true;
           openedRAV = 1;
           ++curIdx;
         }
@@ -894,6 +896,11 @@ Game read_game_pgn(std::string pgn) {
 
         if (curIdx >= lineEnd || curIdx >= pgn.size())
           break;
+
+        // Re-dispatch after a variation so a result token touching the
+        // closing parenthesis (or any other delimiter) is handled first.
+        if (hadRAV)
+          continue;
 
         if (pgn[curIdx] == '$') {
           // A numeric annotation glyph can touch the move or a comment.
