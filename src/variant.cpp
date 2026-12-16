@@ -2537,52 +2537,142 @@ Variant* Variant::conclude() {
 
     // For endgame evaluation to be applicable, no special win rules must apply.
     // Furthermore, rules significantly changing game mechanics also invalidate it.
+    const auto standardChessEndgameRules = [&]() {
+        const auto allNoPiece = [](const auto& values) {
+            return std::all_of(std::begin(values), std::end(values),
+                               [](auto value) { return value == NO_PIECE_TYPE; });
+        };
+        return maxFile == FILE_H
+            && maxRank == RANK_8
+            && !hexBoard
+            && !cylindrical
+            && !toroidal
+            && !twoBoards
+            && !pieceDrops
+            && !freeDrops
+            && !mustDrop.get(WHITE)
+            && !mustDrop.get(BLACK)
+            && captureType == MOVE_OUT
+            && !restrictedMobility
+            && !stackingPieceTypes
+            && !stackedPieceTypes
+            && checking == CheckingRule::ALLOWED
+            && wallingRule == NO_WALLING
+            && !potions
+            && !rifleCapture
+            && !hasPushing
+            && !hasPulling
+            && !adjacentSwapMoveTypes
+            && !freezePieceTypes
+            && !freezeImmunePieceTypes
+            && !pointsCounting
+            && twoStepPieceTypes == NO_PIECE_SET
+            && hookPieceTypes == NO_PIECE_SET
+            && !connectGroup
+            && kingType == KING
+            && extinctionValue.get(WHITE) == VALUE_NONE
+            && extinctionValue.get(BLACK) == VALUE_NONE
+            && checkmateValue.get(WHITE) == -VALUE_MATE
+            && checkmateValue.get(BLACK) == -VALUE_MATE
+            && stalemateValue.get(WHITE) == VALUE_DRAW
+            && stalemateValue.get(BLACK) == VALUE_DRAW
+            && !materialCounting
+            && !flagRegion.get(WHITE)
+            && !flagRegion.get(BLACK)
+            && !flagMove
+            && !flagPieceBlockedWin
+            && !flagPieceSafe
+            && !mustCapture.get(WHITE)
+            && !mustCapture.get(BLACK)
+            && !mustCaptureEnPassant.get(WHITE)
+            && !mustCaptureEnPassant.get(BLACK)
+            && !checkCounting
+            && !makpongRule
+            && !connectN
+            && !connectNForfeit
+            && !connectNxN
+            && !collinearN
+            && !blastOnCapture
+            && !blastOnMove
+            && !blastOnSelfDestruct
+            && !blastPassiveTypes
+            && !blastPromotion
+            && !blastImmuneTypes
+            && !mutuallyImmuneTypes
+            && !petrifyOnCaptureTypes
+            && !deathOnCaptureTypes
+            && !captureMorph
+            && !hasMoveMorph
+            && !changingColorPieceTypes
+            && changingColorTrigger == ColorChangeTrigger::NEVER
+            && !selfDestructTypes
+            && !cloneMoveTypes
+            && !surroundCaptureOpposite
+            && !surroundCaptureIntervene
+            && !surroundCaptureEdge
+            && !trapRegion
+            && trapProtection == TrapProtection::NONE
+            && !surroundClaimRegion
+            && surroundClaimPiece == NO_PIECE_TYPE
+            && !surroundClaimExtraTurn
+            && !gating
+            && !seirawanGating
+            && !commitGates
+            && holeRule == NO_HOLE
+            && gravity == NO_GRAVITY
+            && !flipEnclosedPieces
+            && !flyingGeneral
+            && !diagonalGeneral
+            && !cambodianMoves
+            && !immobilityIllegal
+            && !forcedJumpContinuation
+            && !laserGame
+            && !orientedPieceTypes
+            && !rotateAfterMove
+            && !multimoveOffset
+            && multimoves.empty()
+            && !progressiveMultimove
+            && !autoMoveTypes
+            && !edgeInsertTypes
+            && !pass.get(WHITE)
+            && !pass.get(BLACK)
+            && !passOnStalemate.get(WHITE)
+            && !passOnStalemate.get(BLACK)
+            && castlingWins == NO_CASTLING
+            && !hasSelfCapture(WHITE)
+            && !hasSelfCapture(BLACK)
+            && !hasCaptureRestrictions
+            && mutuallyHopIllegalTypes == NO_PIECE_SET
+            && !sittuyinPromotion
+            && !promotionSteal
+            && !promotionDeclineRule
+            && !piecePromotionOnCapture
+            && !pieceDemotion
+            && !captureDemotion
+            && !promotionRequireInHand
+            && !promotionConsumeInHand
+            && allNoPiece(promotedPieceType)
+            && allNoPiece(firstMovePieceType)
+            && !firstMoveLoseOnCheck
+            && !bareKingRule
+            && nFoldValue.get(WHITE) == VALUE_DRAW
+            && nFoldValue.get(BLACK) == VALUE_DRAW
+            && !nFoldValueAbsolute
+            && !nMoveHardLimitRule
+            && !perpetualCheckIllegal
+            && !moveRepetitionIllegal
+            && !samePlayerBoardRepetitionIllegalAtN
+            && chasingRule == NO_CHASING
+            && !stalematePieceCount
+            && !shatarMateRule
+            && !bikjangRule
+            && !dupleCheck
+            && nonRoyalDrawThreshold == 0
+            && pseudoRoyalTypes == NO_PIECE_SET
+            && antiRoyalTypes == NO_PIECE_SET;
+    };
     endgameEval =  endgameEval != EG_EVAL_CHESS
-                 ||
-                   (   endgameEval == EG_EVAL_CHESS
-                    && extinctionValue[WHITE] == VALUE_NONE
-                    && extinctionValue[BLACK] == VALUE_NONE
-                    && checkmateValue[WHITE] == -VALUE_MATE
-                    && checkmateValue[BLACK] == -VALUE_MATE
-                    && stalemateValue[WHITE] == VALUE_DRAW
-                    && stalemateValue[BLACK] == VALUE_DRAW
-                    && !materialCounting
-                    && !flagRegion[WHITE]
-                    && !flagRegion[BLACK]
-                    && !mustCapture[WHITE]
-                    && !mustCapture[BLACK]
-                    && !checkCounting
-                    && !makpongRule
-                    && !connectN
-                    && !connectNForfeit
-                    && !blastOnCapture
-                    && !petrifyOnCaptureTypes
-                    && captureType == MOVE_OUT
-                    && maxFile == FILE_H
-                    && maxRank == RANK_8
-                    && !hexBoard
-                    && !cylindrical
-                    && !toroidal
-                    && !twoBoards
-                    && !pieceDrops
-                    && !freeDrops
-                    && !restrictedMobility
-                    && !stackingPieceTypes
-                    && checking == CheckingRule::ALLOWED
-                    && wallingRule == NO_WALLING
-                    && !potions
-                    && !rifleCapture
-                    && !hasPushing
-                    && !hasPulling
-                    && !adjacentSwapMoveTypes
-                    && !freezePieceTypes
-                    && !freezeImmunePieceTypes
-                    && !pointsCounting
-                    && twoStepPieceTypes == NO_PIECE_SET
-                    && hookPieceTypes == NO_PIECE_SET
-                    && !connectGroup
-                    && kingType == KING
-                   )
+                 || (endgameEval == EG_EVAL_CHESS && standardChessEndgameRules())
                  ? endgameEval : NO_EG_EVAL;
 
     for (Color c : {WHITE, BLACK})

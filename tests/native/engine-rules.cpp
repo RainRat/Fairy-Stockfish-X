@@ -238,6 +238,14 @@ void composable_rules() {
 
     // A " is a valid piece ID suffix, not a quote delimiter; it must not
     // disable stripping of a following whitespace-prefixed # comment.
+    for (const char* name : {"castle", "capture-anything", "cheshire"})
+    {
+        const Variant* v = variants.get(name);
+        check(v != nullptr, std::string("required endgame-rule variant is missing: ") + name);
+        check(v->endgameEval == NO_EG_EVAL,
+              std::string("chess endgame evaluation remained enabled for variant: ") + name);
+    }
+
     const Variant* quoteVariant = variants.get("quote-comment");
     check(quoteVariant != nullptr && quoteVariant->pieceToCharTable == "PNBRQKpnbrqkA\"",
           "piece-ID quote suffix disabled inline comment stripping");
@@ -1378,6 +1386,14 @@ void gravity_legality() {
           "gravity castling fixture no longer offers kingside castling");
     check(!pos.legal(castle),
           "gravity early return allowed castling through an attacked transit square");
+
+    set_position(pos, states, "gravity-castle-freeze",
+                 "4k3/8/8/8/8/8/4p3/4K2R w K - 0 1");
+    Move freezeCastle = make<CASTLING>(SQ_E1, SQ_H1);
+    check(pos.pseudo_legal(freezeCastle),
+          "gravity castling freeze fixture no longer offers kingside castling");
+    check(!pos.legal(freezeCastle),
+          "gravity castling transit check used the post-move freezer");
 }
 
 void extinction_color_settings() {
@@ -1488,6 +1504,49 @@ void locust_all() {
     passivePos.do_move(passiveMove, passiveStates->back());
     check(passivePos.piece_on(SQ_D5) == NO_PIECE && passivePos.piece_on(SQ_C5) == NO_PIECE,
           "locust_all passive effect result disagreed with simulation");
+    passivePos.undo_move(passiveMove);
+    passiveStates->pop_back();
+    check_simulation_matches_move(passivePos, passiveStates, passiveMove,
+                                  "locust_all passive-order simulation");
+
+    Position riflePassivePos;
+    StateListPtr riflePassiveStates;
+    set_position(riflePassivePos, riflePassiveStates, "rifle-locust-passive",
+                 "7k/8/3p4/2Bn4/3p4/3D4/8/K7 w - - 0 1");
+    Move riflePassiveMove = parse_move(riflePassivePos, "d3d7");
+    check(riflePassivePos.rifle_capture(riflePassiveMove)
+          && riflePassivePos.capture(riflePassiveMove),
+          "rifle locust_all passive fixture did not produce a rifle capture");
+    SimulatedMoveInfo riflePassiveInfo =
+        riflePassivePos.simulated_move_info(riflePassiveMove);
+    check(riflePassiveInfo.removedByEffects & square_bb(SQ_C5),
+          "rifle locust_all simulation missed the passive blast next to a secondary hurdle");
+    check((riflePassiveInfo.removedByEffects & square_bb(SQ_D5))
+          && !(riflePassiveInfo.occupiedAfterEffects & square_bb(SQ_C5))
+          && !(riflePassiveInfo.occupiedAfterEffects & square_bb(SQ_D5)),
+          "rifle locust_all simulation retained an effect-removed piece");
+    check_simulation_matches_move(riflePassivePos, riflePassiveStates, riflePassiveMove,
+                                  "rifle locust_all passive-order simulation");
+
+    Position rifleSurroundPos;
+    StateListPtr rifleSurroundStates;
+    set_position(rifleSurroundPos, rifleSurroundStates, "rifle-locust-surround",
+                 "7k/8/8/3p4/3p4/1PpD4/8/K7 w - - 0 1");
+    Move rifleSurroundMove = parse_move(rifleSurroundPos, "d3d6");
+    check(rifleSurroundPos.rifle_capture(rifleSurroundMove)
+          && rifleSurroundPos.capture(rifleSurroundMove),
+          "rifle locust_all surround fixture did not produce a rifle capture");
+    SimulatedMoveInfo rifleSurroundInfo =
+        rifleSurroundPos.simulated_move_info(rifleSurroundMove);
+    check(rifleSurroundInfo.removedByEffects & square_bb(SQ_C3)
+          && (rifleSurroundInfo.structuralRemoval & square_bb(SQ_C3)),
+          "rifle locust_all surround capture missed its custodial victim");
+    check(!(rifleSurroundInfo.occupiedAfterEffects & square_bb(SQ_C3))
+          && !(rifleSurroundInfo.occupiedAfterEffects & square_bb(SQ_D4))
+          && !(rifleSurroundInfo.occupiedAfterEffects & square_bb(SQ_D5)),
+          "rifle locust_all surround simulation retained a removed piece");
+    check_simulation_matches_move(rifleSurroundPos, rifleSurroundStates, rifleSurroundMove,
+                                  "rifle locust_all surround simulation");
 
     Position wallPos;
     StateListPtr wallStates;
@@ -3233,6 +3292,23 @@ castling = false
 [locust-all-rifle-audit:locust-all-audit]
 rifleCapture = true
 customPiece1 = d:c{hurdles: 3,3; pre: 1,*; post: 1,1; hurdle_types: enemy,wall,dead; capture: locust_all}R
+
+[rifle-locust-passive:chess]
+pieceToCharTable = PNBRQKDFGHS
+blastPassiveTypes = n
+blastPattern = W
+rifleCapture = true
+customPiece1 = d:c{hurdles: 3,3; pre: 1,*; post: 1,1; hurdle_types: enemy,wall,dead; capture: locust_all}R
+
+[rifle-locust-surround:chess]
+pieceToCharTable = PNBRQKDFGHS
+surroundCaptureOpposite = true
+rifleCapture = true
+customPiece1 = d:c{hurdles: 2,2; pre: 1,*; post: 1,1; hurdle_types: enemy,wall,dead; capture: locust_all}R
+
+[gravity-castle-freeze:chess]
+gravity = south
+freezePieceTypes = r
 )INI");
     variants.parse_istream<false>(inline_config);
 }

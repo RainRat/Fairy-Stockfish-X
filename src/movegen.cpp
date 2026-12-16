@@ -2324,6 +2324,12 @@ namespace {
     // The variant bound covers a fresh list. A caller may already have
     // filled part of this buffer (e.g. deferred losing captures).
     assert(startOffset <= buffer.capacity());
+    if (FSX_UNLIKELY(startOffset > buffer.capacity()))
+    {
+        std::cerr << "Move buffer start offset " << startOffset
+                  << " exceeds capacity " << buffer.capacity() << std::endl;
+        std::abort();
+    }
     if (pos.variant()->checkedMoveBuffer
         || buffer.capacity() - startOffset < DEFAULT_MOVE_BUFFER_CAPACITY)
     {

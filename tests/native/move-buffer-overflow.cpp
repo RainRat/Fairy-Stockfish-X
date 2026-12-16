@@ -361,6 +361,19 @@ int main(int argc, char** argv) {
         variants.parse_istream<false>(file);
     }
 
+    if (argc > 2 && std::string(argv[2]) == "--invalid-start-offset")
+    {
+        const Variant* v = variants.get("chess");
+        assert(v != nullptr);
+        UCI::init_variant(v);
+        StateInfo st{};
+        Position pos;
+        pos.set(v, v->startFen, false, &st, nullptr);
+        MoveBuffer buffer(0);
+        generate<LEGAL>(pos, buffer, buffer.capacity() + 1);
+        return 0;
+    }
+
     test_append_at_capacity();
     test_deferred_capture_bases();
     test_checked_move_buffer_classification();

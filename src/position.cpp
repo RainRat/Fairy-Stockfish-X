@@ -5297,7 +5297,6 @@ SimulatedMoveInfo Position::simulated_move_info(Move m, bool withEffects) const 
       info.relocatedOccupancy = pieces();
       if (is_ok(info.captureSquare) && (!is_jump_capture(m) || primaryPieceCapture))
           info.relocatedOccupancy ^= square_bb(info.captureSquare);
-      info.relocatedOccupancy &= ~extraCapture;
   }
   else if (is_self_destruct(m))
       info.relocatedOccupancy = pieces() & ~square_bb(info.from);
@@ -5412,7 +5411,6 @@ SimulatedMoveInfo Position::simulated_move_info(Move m, bool withEffects) const 
   else if (info.rifle)
   {
       remove_color_square(info.captureSquare);
-      remove_color_squares(extraCapture);
       remove_color_square(info.from);
       add_color_piece(us, placedType, info.from);
       info.placedPiece = make_piece(us, placedType);
@@ -5647,7 +5645,18 @@ SimulatedMoveInfo Position::simulated_move_info(Move m, bool withEffects) const 
 
       passiveBurners[WHITE] &= occupiedForPassive;
       passiveBurners[BLACK] &= occupiedForPassive;
-      info.removedByEffects |= passive_blast_removal_mask(passiveBurners, occupiedForPassive);
+      Bitboard passiveRemoval = 0;
+      for (Color c : {WHITE, BLACK})
+      {
+          Bitboard burners = passiveBurners[c];
+          while (burners)
+          {
+              Square sq = pop_lsb(burners);
+              passiveRemoval |= blast_pattern(sq) & occupiedForPassive
+                              & info.colorOccupancy[~c] & ~info.blastImmuneOccupancy;
+          }
+      }
+      info.removedByEffects |= passiveRemoval;
   }
 
   if (surround_capture_opposite() || surround_capture_intervene() || surround_capture_edge())
@@ -6759,6 +6768,9 @@ bool Position::legal_without_mate_only_probe(Move m) const {
           bool spellLikeCastler = type_of(piece_on(from)) != KING && potions_enabled();
           if (royalLikeCastler)
           {
+              // Transit checks describe the pre-move position; clear the
+              // outer post-move simulation just like the normal castling path.
+              SimulatedMoveGuard currentPosition(*this, MOVE_NONE);
               auto attacked = [&](Square s) {
                   Bitboard attackers = spellLikeCastler
                                      ? attackers_to(s, pieces(), ~us, janggiCannonsAfter)

@@ -20,3 +20,12 @@ fsx_harness_build "${ROOT_DIR}/tests/native/move-buffer-overflow.cpp" \
     "${BUILD_DIR}/move-buffer-overflow.sig"
 flock -s 9
 "${BUILD_DIR}/move-buffer-overflow" "${VARIANTS}"
+
+set +e
+invalid_output=$("${BUILD_DIR}/move-buffer-overflow" "${VARIANTS}" --invalid-start-offset 2>&1)
+invalid_status=$?
+set -e
+if [[ ${invalid_status} -eq 0 || "${invalid_output}" != *"Move buffer start offset"* ]]; then
+    echo "move-buffer-overflow did not reject an out-of-range start offset: ${invalid_output}" >&2
+    exit 1
+fi
