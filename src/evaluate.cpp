@@ -320,6 +320,7 @@ namespace {
         && !pos.piece_promotion_on_capture()
         && !pos.piece_demotion()
         && !pos.walling()
+        && !pos.variant()->crushTurns
         && !pos.topology_wraps()
         && !pos.is_hex_board()
         && !pos.immobility_illegal()

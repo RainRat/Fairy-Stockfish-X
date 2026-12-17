@@ -2330,6 +2330,7 @@ Variant* Variant::conclude() {
                          && !surroundCaptureIntervene
                          && !surroundCaptureEdge
                          && !removeConnectN
+                         && !crushTurns
                          && !petrifyOnCaptureTypes
                          && !(surroundClaimPiece != NO_PIECE_TYPE && surroundClaimRegion)
                          && libertyCapture == LibertyAction::NONE
@@ -2372,6 +2373,7 @@ Variant* Variant::conclude() {
                   && !surroundCaptureIntervene
                   && !surroundCaptureEdge
                   && !removeConnectN
+                  && !crushTurns
                   && !petrifyOnCaptureTypes
                   && !hasCaptureRestrictions
                   && !piecePromotionOnCapture
@@ -2467,6 +2469,7 @@ Variant* Variant::conclude() {
     int nnuePieceIndices = nnueNonDropPieceIndices + 2 * (pieceTypes.count() - (nnueKing != NO_PIECE_TYPE)) * nnuePockets;
     bool nnueHasWalls = wallingRule != NO_WALLING
                      || petrifyOnCaptureTypes != NO_PIECE_SET
+                     || crushTurns > 0
                      || holeRule != NO_HOLE
                      || startFen.find('*') != std::string::npos
                      || startFen.find('_') != std::string::npos;
@@ -2600,6 +2603,7 @@ Variant* Variant::conclude() {
             && !blastImmuneTypes
             && !mutuallyImmuneTypes
             && !petrifyOnCaptureTypes
+            && !crushTurns
             && !deathOnCaptureTypes
             && !captureMorph
             && !hasMoveMorph
@@ -2709,6 +2713,7 @@ Variant* Variant::conclude() {
                                  && !piecePromotionOnCapture
                                  && !pieceDemotion
                                  && !(wallingRule != NO_WALLING && (wallingSide[WHITE] || wallingSide[BLACK]))
+                                 && !crushTurns
                                  && !cylindrical
                                  && !toroidal
                                  && !hexBoard
@@ -2867,6 +2872,7 @@ Variant* Variant::conclude() {
                                || trapRegion
                                || twoStepPieceTypes
                                || hookPieceTypes
+                               || crushTurns > 0
                                || extinctionValue[WHITE] != VALUE_NONE
                                || extinctionValue[BLACK] != VALUE_NONE
                                || flagRegion[WHITE] || flagRegion[BLACK]

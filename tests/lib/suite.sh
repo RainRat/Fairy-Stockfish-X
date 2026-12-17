@@ -342,6 +342,7 @@ run_royal_legality() {
     legacy gating-check-regression.sh 5m "${ENGINE}"
     legacy blast-legal-regressions.sh 2m "${ENGINE}" "${VARIANTS}"
     legacy test_extinction.sh 2m "${ENGINE}"
+    legacy crush-chess.sh 2m "${ENGINE}" "${VARIANTS}"
     legacy nonroyal-draw-threshold.sh 2m "${ENGINE}"
     legacy connection-both-sides.sh 2m "${ENGINE}"
     legacy simul-priority.sh 2m "${ENGINE}"

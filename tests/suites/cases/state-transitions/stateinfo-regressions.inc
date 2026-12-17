@@ -216,6 +216,12 @@ customPiece1 = l:0
 twoStepMoves = l:*
 openingSelfRemoval = true
 castling = false
+
+[test-crush:chess]
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
 )ini");
     variants.parse_istream<false>(ss);
 }
@@ -1229,6 +1235,63 @@ static void test_two_step_vs_jump() {
     assert(!pos.legal(m_two_step)); // two-step blocked by friendly e3!
 }
 
+static void test_crush_state_and_undo() {
+    StateInfo root{};
+    Position pos;
+    pos.set(variants.get("test-crush"), "8/8/8/4k3/4K3/8/1P6/8 w - - 0 1",
+            false, &root, nullptr);
+    const Key rootKey = pos.key();
+    const std::string rootFen = pos.fen();
+
+    const Move m1 = make<NORMAL>(SQ_E4, SQ_D4);
+    const Move m2 = make<NORMAL>(SQ_E5, SQ_D5);
+    const Move m3 = make<NORMAL>(SQ_D4, SQ_E4);
+    const Move m4 = make<NORMAL>(SQ_D5, SQ_E5);
+    StateInfo s1{}, s2{}, s3{}, s4{};
+    assert(pos.legal(m1));
+    pos.do_move(m1, s1);
+    assert(pos.wall_squares() == Bitboard(0));
+    assert(pos.piece_on(SQ_B2) == make_piece(WHITE, PAWN));
+
+    assert(pos.legal(m2));
+    pos.do_move(m2, s2);
+    assert(pos.wall_squares() & square_bb(SQ_A1));
+    assert(pos.wall_squares() & square_bb(SQ_H8));
+    assert(!(pos.wall_squares() & square_bb(SQ_B2)));
+    assert(pos.piece_on(SQ_B2) == make_piece(WHITE, PAWN));
+    const std::string afterFirstCrush = pos.fen();
+
+    StateInfo reloadedState{};
+    Position reloaded;
+    reloaded.set(variants.get("test-crush"), afterFirstCrush, false, &reloadedState, nullptr);
+    assert(reloaded.fen() == afterFirstCrush);
+    assert(reloaded.key() == pos.key());
+    assert(reloaded.wall_squares() == pos.wall_squares());
+    assert(reloaded.piece_on(SQ_B2) == make_piece(WHITE, PAWN));
+
+    assert(pos.legal(m3));
+    pos.do_move(m3, s3);
+    assert(!(pos.wall_squares() & square_bb(SQ_B2)));
+    assert(pos.legal(m4));
+    pos.do_move(m4, s4);
+    assert(pos.wall_squares() & square_bb(SQ_B2));
+    assert(pos.piece_on(SQ_B2) == NO_PIECE);
+    assert(pos.wall_squares() & square_bb(SQ_G2));
+    assert(!(pos.wall_squares() & square_bb(SQ_E4)));
+
+    pos.undo_move(m4);
+    pos.undo_move(m3);
+    assert(pos.fen() == afterFirstCrush);
+    assert(pos.wall_squares() == reloaded.wall_squares());
+    assert(pos.key() == reloaded.key());
+    pos.undo_move(m2);
+    pos.undo_move(m1);
+    assert(pos.fen() == rootFen);
+    assert(pos.key() == rootKey);
+    assert(pos.wall_squares() == Bitboard(0));
+    assert(pos.piece_on(SQ_B2) == make_piece(WHITE, PAWN));
+}
+
 int main() {
     init_test_engine();
     load_variants();
@@ -1266,6 +1329,7 @@ int main() {
     test_hook_royal_attacks();
     test_blast_capture_evasion_to_two_leg_check();
     test_via_only_capture_effects();
+    test_crush_state_and_undo();
     return 0;
 }
 EOF

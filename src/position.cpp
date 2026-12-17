@@ -8542,6 +8542,87 @@ void Position::apply_gravity(Key& k) {
   }
 }
 
+Bitboard Position::crush_ring_mask(int depth) const {
+  Bitboard ring = 0;
+  for (Rank r = RANK_1; r <= max_rank(); ++r)
+      for (File f = FILE_A; f <= max_file(); ++f)
+      {
+          const int distance = std::min(std::min(int(f), int(max_file()) - int(f)),
+                                        std::min(int(r), int(max_rank()) - int(r)));
+          if (distance == depth)
+              ring |= square_bb(make_square(f, r));
+      }
+  return ring;
+}
+
+bool Position::apply_crush(Key& k) {
+  if (var->crushTurns <= 0 || gamePly <= 0 || gamePly % (2 * var->crushTurns) != 0)
+      return false;
+
+  const int maxDepth = std::min(int(max_rank()), int(max_file())) / 2;
+  int depth = 0;
+  while (depth <= maxDepth)
+  {
+      Bitboard ring = crush_ring_mask(depth);
+      if (ring & ~st->wallSquares)
+          break;
+      ++depth;
+  }
+  if (depth > maxDepth)
+      return false;
+
+  Bitboard targets = crush_ring_mask(depth);
+  bool changed = false;
+  while (targets)
+  {
+      Square sq = pop_lsb(targets);
+      if (st->wallSquares & sq)
+          continue;
+      if (st->deadSquares & sq)
+      {
+          st->deadSquares &= ~sq;
+          k ^= Zobrist::dead[sq];
+      }
+      if (st->holeSquares & sq)
+      {
+          st->holeSquares &= ~sq;
+          k ^= Zobrist::hole[sq];
+      }
+      Piece pc = piece_on(sq);
+      if (pc != NO_PIECE)
+      {
+          st->bycatchPieces[sq].set(pc, is_promoted(sq), unpromoted_piece_on(sq));
+          st->bycatchSquares |= sq;
+          st->crushedSquares |= sq;
+          remove_piece(sq);
+          k ^= Zobrist::psq[pc][sq];
+          st->materialKey ^= Zobrist::psq[pc][pieceCount[pc]];
+          if (type_of(pc) == PAWN)
+              st->pawnKey ^= Zobrist::psq[pc][sq];
+          else
+              st->nonPawnMaterial[color_of(pc)] -= PieceValue[MG][pc];
+          if (st->castlingRights && castlingRightsMask[sq])
+          {
+              k ^= Zobrist::castling[st->castlingRights];
+              st->castlingRights &= ~castlingRightsMask[sq];
+              k ^= Zobrist::castling[st->castlingRights];
+          }
+          if (gating())
+              st->gatesBB[color_of(pc)] &= ~square_bb(sq);
+      }
+      if (st->epSquares & sq)
+      {
+          st->epSquares &= ~square_bb(sq);
+          k ^= Zobrist::enpassant[sq];
+      }
+      st->wallSquares |= sq;
+      byTypeBB[ALL_PIECES] |= sq;
+      k ^= Zobrist::wall[sq];
+      changed = true;
+  }
+  return changed;
+}
+
 CaptureTransferTarget Position::capture_transfer_target(Piece transferPiece, bool suppressedCaptureTransfer) const {
     if (transferPiece == NO_PIECE || suppressedCaptureTransfer || !captures_to_hand())
         return {};
@@ -10642,6 +10723,13 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
       updatePawnCheckZone();
   }
 
+  if (var->crushTurns > 0 && apply_crush(k))
+  {
+      updatePawnCheckZone();
+      st->nnueRefreshNeeded = true;
+      dp.dirty_num = 0;
+  }
+
   // En passant rights describe the pawn-like mover that just completed the
   // extended step.  Later effects may remove or replace that piece, so do not
   // leave a right pointing at a square whose mover no longer exists.
@@ -11011,6 +11099,7 @@ void Position::undo_move(Move m) {
           Piece originalBpc = unpromotedBpc != NO_PIECE ? unpromotedBpc : bpc;
           bool wasBlastPromoted = bool(st->blastPromotedSquares & bsq);
           bool wasLaserTransformed = bool(st->laserTransformedSquares & bsq);
+          bool wasCrushed = bool(st->crushedSquares & bsq);
 
           // Update board and piece lists
           if (bpc || wasBlastPromoted)
@@ -11026,6 +11115,7 @@ void Position::undo_move(Move m) {
                                                            main_promotion_pawn_type(color_of(originalBpc)));
               if (   !wasBlastPromoted
                    && !wasLaserTransformed
+                   && !wasCrushed
                    && !petrifiedCenter
                    && !(st->libertySelfRemoved & bsq)
                    && !(st->trapRemoved & bsq))
@@ -12147,7 +12237,8 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
   if (laser_game())
   {
       bool destroyedRoyal[COLOR_NB] = { false, false };
-      Bitboard destroyed = st->bycatchSquares & ~(st->laserTransformedSquares | st->blastPromotedSquares);
+      Bitboard destroyed = st->bycatchSquares
+                         & ~(st->laserTransformedSquares | st->blastPromotedSquares | st->crushedSquares);
       while (destroyed)
       {
           Square sq = pop_lsb(destroyed);
@@ -12304,6 +12395,14 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
           result = mated_in(ply);
           return true;
       }
+  }
+
+  // Crush Chess: if both kings are crushed by the same perimeter collapse,
+  // the game is a draw rather than whichever side the extinction loop visits first.
+  if (var->crushTurns > 0 && count<KING>(WHITE) == 0 && count<KING>(BLACK) == 0)
+  {
+      result = VALUE_DRAW;
+      return true;
   }
 
   // Extinction

@@ -219,6 +219,9 @@ struct Variant {
   bool petrifyBlastPieces = false;
   int removeConnectN = 0;
   bool removeConnectNByType = false;
+  // Number of full turns (each player makes this many moves) between
+  // perimeter collapses. Zero disables crushing.
+  int crushTurns = 0;
   bool surroundCaptureOpposite = false;
   int surroundCaptureCount = 1;
   bool surroundCaptureIntervene = false;

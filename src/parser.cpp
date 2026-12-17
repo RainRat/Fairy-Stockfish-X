@@ -2075,6 +2075,12 @@ bool VariantParser<DoCheck>::parse_official_options(Variant* v) {
         return false;
     }
     parse_attribute("removeConnectNByType", v->removeConnectNByType);
+    parse_attribute("crushTurns", v->crushTurns);
+    if (v->crushTurns < 0 || v->crushTurns > std::numeric_limits<int>::max() / 2) {
+        if (DoCheck)
+            std::cerr << "crushTurns - Value must be in range [0, " << std::numeric_limits<int>::max() / 2 << "]." << std::endl;
+        return false;
+    }
     parse_attribute("surroundCaptureOpposite", v->surroundCaptureOpposite);
     parse_attribute("surroundCaptureCount", v->surroundCaptureCount);
     if (v->surroundCaptureCount < 1 || v->surroundCaptureCount > int(SQUARE_NB)) {
@@ -3455,6 +3461,50 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
         {
             if (DoCheck)
                 std::cerr << "removeConnectN is incompatible with connection win conditions." << std::endl;
+            valid = false;
+        }
+    }
+
+    if (v->crushTurns > 0)
+    {
+        const bool kingExtinctionOnly =
+               v->allowChecks
+            && v->checking != CheckingRule::MATE_ONLY
+            && v->kingType == KING
+            && !v->pseudoRoyalTypes
+            && !v->antiRoyalTypes
+            && v->extinctionClaim == false
+            && v->extinctionValue.get(WHITE) == -VALUE_MATE
+            && v->extinctionValue.get(BLACK) == -VALUE_MATE
+            && v->extinctionPieceTypes.get(WHITE) == piece_set(KING)
+            && v->extinctionPieceTypes.get(BLACK) == piece_set(KING)
+            && v->extinctionPieceCount.get(WHITE) == 0
+            && v->extinctionPieceCount.get(BLACK) == 0
+            && v->extinctionOpponentPieceCount.get(WHITE) == 0
+            && v->extinctionOpponentPieceCount.get(BLACK) == 0;
+        if (!kingExtinctionOnly)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns requires a king-extinction-only variant (allowChecks=true, "
+                             "extinctionValue=loss, extinctionPieceTypes=k, and no pseudo/anti-royals)." << std::endl;
+            valid = false;
+        }
+        if (v->wallingRule != NO_WALLING || v->holeRule != NO_HOLE)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with wallingRule and holeRule." << std::endl;
+            valid = false;
+        }
+        if (v->gravity != NO_GRAVITY)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with gravity." << std::endl;
+            valid = false;
+        }
+        if (v->cylindrical || v->toroidal || v->hexBoard)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is not supported on wrapped or hexagonal boards." << std::endl;
             valid = false;
         }
     }

@@ -396,6 +396,8 @@ struct StateInfoDerived {
 
 struct MoveUndoInfo {
   Bitboard   bycatchSquares = Bitboard(0);
+  // Subset of bycatchSquares removed by crushTurns; not capture transfers.
+  Bitboard   crushedSquares = Bitboard(0);
   Bitboard   trapRemoved = Bitboard(0);
   Bitboard   libertySelfRemoved = Bitboard(0);
   PackedReversiblePiece bycatchPieces[SQUARE_NB];
@@ -435,6 +437,7 @@ struct MoveUndoInfo {
 
   void clear() {
     bycatchSquares = Bitboard(0);
+    crushedSquares = Bitboard(0);
     trapRemoved = Bitboard(0);
     libertySelfRemoved = Bitboard(0);
     for (auto& saved : bycatchPieces)
@@ -473,6 +476,7 @@ struct MoveUndoInfo {
 #ifndef NDEBUG
   bool empty() const {
     return bycatchSquares == Bitboard(0)
+        && crushedSquares == Bitboard(0)
         && trapRemoved == Bitboard(0)
         && libertySelfRemoved == Bitboard(0)
         && blastPromotedSquares == Bitboard(0)
@@ -1280,6 +1284,8 @@ private:
           st->pieceStateKey ^= piece_state_key(s);
   }
   void apply_gravity(Key& k);
+  Bitboard crush_ring_mask(int depth) const;
+  bool apply_crush(Key& k);
   template<bool Do>
   void do_castling(Color us, Square from, Square& to, Square& rfrom, Square& rto);
   static Bitboard dynamic_slider_bb(const std::map<Direction,int>& directions,
