@@ -3467,27 +3467,33 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
 
     if (v->crushTurns > 0)
     {
-        const bool kingExtinctionOnly =
-               v->allowChecks
-            && v->checking != CheckingRule::MATE_ONLY
-            && v->kingType == KING
-            && !v->pseudoRoyalTypes
-            && !v->antiRoyalTypes
-            && v->extinctionClaim == false
-            && v->extinctionValue.get(WHITE) == -VALUE_MATE
-            && v->extinctionValue.get(BLACK) == -VALUE_MATE
-            && v->extinctionPieceTypes.get(WHITE) == piece_set(KING)
-            && v->extinctionPieceTypes.get(BLACK) == piece_set(KING)
-            && v->extinctionPieceCount.get(WHITE) == 0
-            && v->extinctionPieceCount.get(BLACK) == 0
-            && v->extinctionOpponentPieceCount.get(WHITE) == 0
-            && v->extinctionOpponentPieceCount.get(BLACK) == 0;
-        if (!kingExtinctionOnly)
+        // Kingless variants need no special adjudication setup. A variant with
+        // a king/kings must use the king-extinction form so a crushed king ends
+        // the game instead of leaving a royal-check variant without its king.
+        if (royal_piece_slot(v) != NO_PIECE_TYPE)
         {
-            if (DoCheck)
-                std::cerr << "crushTurns requires a king-extinction-only variant (allowChecks=true, "
-                             "extinctionValue=loss, extinctionPieceTypes=k, and no pseudo/anti-royals)." << std::endl;
-            valid = false;
+            const bool kingExtinctionOnly =
+                   v->allowChecks
+                && v->checking != CheckingRule::MATE_ONLY
+                && v->kingType == KING
+                && !v->pseudoRoyalTypes
+                && !v->antiRoyalTypes
+                && v->extinctionClaim == false
+                && v->extinctionValue.get(WHITE) == -VALUE_MATE
+                && v->extinctionValue.get(BLACK) == -VALUE_MATE
+                && v->extinctionPieceTypes.get(WHITE) == piece_set(KING)
+                && v->extinctionPieceTypes.get(BLACK) == piece_set(KING)
+                && v->extinctionPieceCount.get(WHITE) == 0
+                && v->extinctionPieceCount.get(BLACK) == 0
+                && v->extinctionOpponentPieceCount.get(WHITE) == 0
+                && v->extinctionOpponentPieceCount.get(BLACK) == 0;
+            if (!kingExtinctionOnly)
+            {
+                if (DoCheck)
+                    std::cerr << "crushTurns requires a king-extinction-only variant (allowChecks=true, "
+                                 "extinctionValue=loss, extinctionPieceTypes=k, and no pseudo/anti-royals)." << std::endl;
+                valid = false;
+            }
         }
         if (v->wallingRule != NO_WALLING || v->holeRule != NO_HOLE)
         {

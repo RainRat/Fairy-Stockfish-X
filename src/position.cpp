@@ -12420,7 +12420,12 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
 
   // Crush Chess: if both kings are crushed by the same perimeter collapse,
   // the game is a draw rather than whichever side the extinction loop visits first.
-  if (var->crushTurns > 0 && count<KING>(WHITE) == 0 && count<KING>(BLACK) == 0)
+  // Kingless crush variants have no KING pieces and use their own win conditions.
+  if (   var->crushTurns > 0
+      && (piece_types() & piece_set(KING))
+      && (extinction_piece_types(WHITE) & piece_set(KING))
+      && (extinction_piece_types(BLACK) & piece_set(KING))
+      && count<KING>(WHITE) == 0 && count<KING>(BLACK) == 0)
   {
       result = VALUE_DRAW;
       return true;

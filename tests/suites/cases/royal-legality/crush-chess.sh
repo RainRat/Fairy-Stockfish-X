@@ -23,6 +23,15 @@ allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
 startFen = 8/8/8/4k3/8/4K3/8/8/8 w - - 0 1
+
+[crush-kingless:chess]
+king = -
+castling = false
+crushTurns = 1
+maxRank = 4
+maxFile = 4
+pieceToCharTable = -
+startFen = 4/r3/4/2R1 w - - 0 1
 INI
 
 echo "Crush Chess regression tests started"
@@ -74,6 +83,19 @@ d
 UCI
 )
 assert_contains_literal "$out" "Fen: ********/********/**4**/**2k1**/**2K1**/**4**/********/******** w - - 4 3"
+
+# Kingless variants need no extinction setup and must not draw automatically.
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-kingless <<'UCI'
+setoption name Verbosity value 2
+position startpos moves c1c2 a3a2
+d
+isready
+go depth 1
+UCI
+)
+assert_contains_literal "$out" "Fen: ****/*2*/*1R*/**** w - - 2 2"
+assert_not_contains_literal "$out" "adjudication reason game_end"
+assert_contains_literal "$out" "bestmove c2b2"
 
 # Rectangular (9x8) boards collapse around their own outer perimeter.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-9x8 <<'UCI'
