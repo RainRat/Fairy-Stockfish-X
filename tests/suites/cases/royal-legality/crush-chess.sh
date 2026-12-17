@@ -13,6 +13,16 @@ crushTurns = 1
 allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+
+[crush-9x8:chess]
+maxRank = 9
+maxFile = h
+castling = false
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+startFen = 8/8/8/4k3/8/4K3/8/8/8 w - - 0 1
 INI
 
 echo "Crush Chess regression tests started"
@@ -64,6 +74,14 @@ d
 UCI
 )
 assert_contains_literal "$out" "Fen: ********/********/**4**/**2k1**/**2K1**/**4**/********/******** w - - 4 3"
+
+# Rectangular (9x8) boards collapse around their own outer perimeter.
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-9x8 <<'UCI'
+position startpos moves e4d4 e6d6
+d
+UCI
+)
+assert_contains_literal "$out" "Fen: ********/*6*/*6*/*2k3*/*6*/*2K3*/*6*/*6*/******** w - - 2 2"
 
 # Pre-walled outer rings are skipped when choosing the next collapse ring.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-fast <<'UCI'
