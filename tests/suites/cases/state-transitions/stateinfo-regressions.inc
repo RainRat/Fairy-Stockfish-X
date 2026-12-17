@@ -1290,6 +1290,27 @@ static void test_crush_state_and_undo() {
     assert(pos.key() == rootKey);
     assert(pos.wall_squares() == Bitboard(0));
     assert(pos.piece_on(SQ_B2) == make_piece(WHITE, PAWN));
+
+    Position castlingPos;
+    StateInfo castleRoot{}, castleNext{}, castleReply{};
+    castlingPos.set(variants.get("test-crush"),
+                    "r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1",
+                    false, &castleRoot, nullptr);
+    const Move whitePawn = make<NORMAL>(SQ_E2, SQ_E4);
+    const Move blackPawn = make<NORMAL>(SQ_E7, SQ_E5);
+    assert(castlingPos.can_castle(ANY_CASTLING));
+    assert(castlingPos.legal(whitePawn));
+    castlingPos.do_move(whitePawn, castleNext);
+    assert(castlingPos.can_castle(ANY_CASTLING));
+    assert(castlingPos.legal(blackPawn));
+    castlingPos.do_move(blackPawn, castleReply);
+    assert(!castlingPos.can_castle(ANY_CASTLING));
+    assert(castlingPos.piece_on(SQ_E1) == NO_PIECE);
+    assert(castlingPos.piece_on(SQ_A1) == NO_PIECE);
+    castlingPos.undo_move(blackPawn);
+    assert(castlingPos.can_castle(ANY_CASTLING));
+    castlingPos.undo_move(whitePawn);
+    assert(castlingPos.can_castle(ANY_CASTLING));
 }
 
 int main() {

@@ -963,6 +963,13 @@ namespace {
           key ^= Zobrist::edgeInsertLock[c][pop_lsb(locks)];
   }
 
+  // Crush timing is derived from gamePly, so identical boards at different
+  // points in the collapse cycle are distinct game states for TT and repetition.
+  inline void xor_crush_phase(Key& key, int ply, int crushTurns) {
+      if (crushTurns > 0)
+          key ^= make_key(uint64_t(ply % (2 * crushTurns)) + (uint64_t(1) << 32));
+  }
+
   // Fixed FEN square spelling ("a1" style, 1-based decimal rank) independent
   // of move-notation protocol. parse_fen_square() reads this spelling, so
   // fen() must use it even under USI or other protocols.
@@ -2686,6 +2693,8 @@ void Position::recompute_state_hashes_and_material(StateInfo* si) const {
 
   if (sideToMove == BLACK)
       si->key ^= Zobrist::side;
+
+  xor_crush_phase(si->key, gamePly, var->crushTurns);
 
   si->key ^= Zobrist::castling[si->castlingRights];
 
@@ -8798,7 +8807,13 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
 
   // Increment ply counters. In particular, rule50 will be reset to zero later on
   // in case of a capture or a pawn move.
+  const int oldGamePly = gamePly;
   ++gamePly;
+  if (var->crushTurns > 0)
+  {
+      xor_crush_phase(k, oldGamePly, var->crushTurns);
+      xor_crush_phase(k, gamePly, var->crushTurns);
+  }
   if (!currentMultimovePass && !currentClaimPass)
       ++st->rule50;
   ++st->pliesFromNull;
@@ -11525,6 +11540,7 @@ void Position::do_castling(Color us, Square from, Square& to, Square& rfrom, Squ
 
 void Position::do_null_move(StateInfo& newSt) {
 
+  const int oldGamePly = gamePly;
   assert(!evasion_checkers());
   // Nulling mid-chain would drop a mandatory continuation (chain state is
   // move-undo state, not copied here); search must not null while a jumper
@@ -11610,6 +11626,11 @@ void Position::do_null_move(StateInfo& newSt) {
   // A null move consumes one scheduled ply, so keep both in step.
   if (var->multimoveOffset || var->progressiveMultimove)
       ++gamePly;
+  if (var->crushTurns > 0 && gamePly != oldGamePly)
+  {
+      xor_crush_phase(st->key, oldGamePly, var->crushTurns);
+      xor_crush_phase(st->key, gamePly, var->crushTurns);
+  }
   st->evasionCheckersBB = compute_evasion_checkers_bb(sideToMove);
   set_check_info(st);
   st->checkersBB = compute_checkers_bb(sideToMove, st->evasionCheckersBB);
@@ -13408,7 +13429,7 @@ bool Position::has_game_cycle(int ply) const {
   // Only the twofold and threefold rules are modelled: stp->repetition
   // separates "occurred twice" from "occurred three times", which is what
   // "one more move draws" needs, and says nothing about longer rules.
-  if (end < 3 || n_fold_rule() < 2 || n_fold_rule() > 3 || var->nFoldValue.get(WHITE) != VALUE_DRAW || var->nFoldValue.get(BLACK) != VALUE_DRAW || var->perpetualCheckIllegal || var->materialCounting || var->moveRepetitionIllegal || walling_rule() == DUCK)
+  if (end < 3 || n_fold_rule() < 2 || n_fold_rule() > 3 || var->nFoldValue.get(WHITE) != VALUE_DRAW || var->nFoldValue.get(BLACK) != VALUE_DRAW || var->perpetualCheckIllegal || var->materialCounting || var->moveRepetitionIllegal || walling_rule() == DUCK || var->crushTurns > 0)
     return false;
 
   // The cuckoo heuristic assumes the shuttle move stays available and that a

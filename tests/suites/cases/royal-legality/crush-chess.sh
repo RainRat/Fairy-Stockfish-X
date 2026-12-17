@@ -35,12 +35,20 @@ UCI
 assert_contains_literal "$out" "Fen: ********/*6*/*2k3*/*6*/*2K3*/*6*/*6*/******** w - - 2 11"
 
 # Crushing removes pieces on the ring and clears castling rights there.
+# Moving interior pawns leaves kings/rooks and rights intact until the collapse.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-fast <<'UCI'
-position fen r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1 moves e1d2 e8d7
+position fen r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1 moves e2e4
 d
 UCI
 )
-assert_contains_literal "$out" "Fen: ********/*2k3*/*6*/*6*/*6*/*6*/*2K3*/******** w - - 2 2"
+assert_contains_literal "$out" "Fen: r3k2r/pppppppp/8/8/4P3/8/PPPP1PPP/R3K2R b KQkq - 0 1"
+
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-fast <<'UCI'
+position fen r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1 moves e2e4 e7e5
+d
+UCI
+)
+assert_contains_literal "$out" "Fen: ********/*ppp1pp*/*6*/*3p2*/*3P2*/*6*/*PPP1PP*/******** w - - 0 2"
 
 # Subsequent collapses progress inward using the tracked wall ring.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-fast <<'UCI'
@@ -56,6 +64,37 @@ d
 UCI
 )
 assert_contains_literal "$out" "Fen: ********/********/**4**/**2k1**/**2K1**/**4**/********/******** w - - 4 3"
+
+# Pre-walled outer rings are skipped when choosing the next collapse ring.
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-fast <<'UCI'
+position fen ********/*6*/*3k2*/*6*/*3K2*/*6*/*6*/******** w - - 0 1 moves e4d4 e6d6
+d
+UCI
+)
+assert_contains_literal "$out" "Fen: ********/********/**1k2**/**4**/**1K2**/**4**/********/******** w - - 2 2"
+
+# Identical boards at different collapse phases must not share TT results.
+out=$(run_expect "$ENGINE" "$VARIANTS" <<EOF
+$(expect_engine_setup)
+ set variant_path [lindex \$argv 1]
+ send "uci\n"
+ expect "uciok"
+ send "setoption name VariantPath value \$variant_path\n"
+ send "setoption name UCI_Variant value crush-chess\n"
+ send "position fen 8/8/4k3/8/8/8/8/4K3 w - - 0 10\n"
+ send "go depth 2 searchmoves e1d1\n"
+ expect "score mate -1"
+ expect "bestmove e1d1"
+ send "position fen 8/8/4k3/8/8/8/8/4K3 w - - 0 9\n"
+ send "go depth 1 searchmoves e1d1\n"
+ expect -re {score cp -?[0-9]+}
+ expect "bestmove e1d1"
+ send "quit\n"
+ expect eof
+EOF
+)
+assert_contains "$out" 'score mate -1'
+assert_contains "$out" 'score cp'
 
 # Both kings disappearing in the same collapse is a draw.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-fast <<'UCI'
@@ -116,6 +155,20 @@ allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
 gravity = south
+
+[crush-toroidal:chess]
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+toroidal = true
+
+[crush-hex:chess]
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+hexBoard = true
 INI
 check_out=$("${ENGINE}" check "${bad_ini}" 2>&1 || true)
 assert_contains_literal "$check_out" "crushTurns requires a king-extinction-only variant"
@@ -126,5 +179,8 @@ assert_contains_literal "$check_out" "crushTurns is incompatible with wallingRul
 assert_contains_literal "$check_out" "Variant 'crush-walling' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushTurns is incompatible with gravity."
 assert_contains_literal "$check_out" "Variant 'crush-gravity' has invalid configuration. Skipping."
+assert_contains_literal "$check_out" "crushTurns is not supported on wrapped or hexagonal boards."
+assert_contains_literal "$check_out" "Variant 'crush-toroidal' has invalid configuration. Skipping."
+assert_contains_literal "$check_out" "Variant 'crush-hex' has invalid configuration. Skipping."
 
 echo "Crush Chess regression tests passed"
