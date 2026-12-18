@@ -10753,24 +10753,26 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
       updatePawnCheckZone();
   }
 
-  const bool crushKingsAlive = !(piece_types() & piece_set(KING))
-                            || (count_with_hand(WHITE, KING) > 0
-                                && count_with_hand(BLACK, KING) > 0);
-  if (   var->crushTurns > 0
-      && !is_direct_royal_capture(st->captured)
-      && !is_direct_royal_capture(st->extraCaptured)
-      && crushKingsAlive
-      && apply_crush(k))
+  if (var->crushTurns > 0)
   {
-      if (forced_jump_continuation() && st->forcedJumpHasFollowup)
+      const bool crushKingsAlive = !(piece_types() & piece_set(KING))
+                                || (count_with_hand(WHITE, KING) > 0
+                                    && count_with_hand(BLACK, KING) > 0);
+      if (   !is_direct_royal_capture(st->captured)
+          && !is_direct_royal_capture(st->extraCaptured)
+          && crushKingsAlive
+          && apply_crush(k))
       {
-          const Piece fp = piece_on(st->forcedJumpSquare);
-          st->forcedJumpHasFollowup = fp != NO_PIECE
-              && compute_forced_jump_followup(st->forcedJumpSquare, st->forcedJumpStep);
+          if (forced_jump_continuation() && st->forcedJumpHasFollowup)
+          {
+              const Piece fp = piece_on(st->forcedJumpSquare);
+              st->forcedJumpHasFollowup = fp != NO_PIECE
+                  && compute_forced_jump_followup(st->forcedJumpSquare, st->forcedJumpStep);
+          }
+          updatePawnCheckZone();
+          st->nnueRefreshNeeded = true;
+          dp.dirty_num = 0;
       }
-      updatePawnCheckZone();
-      st->nnueRefreshNeeded = true;
-      dp.dirty_num = 0;
   }
 
   // En passant rights describe the pawn-like mover that just completed the
@@ -11079,8 +11081,7 @@ void Position::undo_move(Move m) {
       for (int i = 0; i < st->crushedCount; ++i)
       {
           Square sq = st->crushedPieceSquares[i];
-          if (piece_on(sq) != NO_PIECE)
-              continue;
+          assert(piece_on(sq) == NO_PIECE);
           const PackedReversiblePiece& saved = st->crushedPieceStates[i];
           put_piece(saved.piece(), sq, saved.promoted(), saved.unpromoted());
           if (is_oriented(type_of(saved.piece())))
@@ -12469,6 +12470,7 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
   // the game is a draw rather than whichever side the extinction loop visits first.
   // Kingless crush variants have no KING pieces and use their own win conditions.
   if (   var->crushTurns > 0
+      && st->crushedCount > 0
       && (piece_types() & piece_set(KING))
       && (extinction_piece_types(WHITE) & piece_set(KING))
       && (extinction_piece_types(BLACK) & piece_set(KING))
