@@ -423,7 +423,7 @@ inline const std::string move_to_san(Position& pos, Move m, Notation n) {
                 // on a surviving opponent king after the collapse.
                 Square royalSq = pos.royal_square(pos.side_to_move());
                 if (!checkAfter && royalSq != SQ_NONE && pos.piece_on(royalSq) != NO_PIECE)
-                    checkAfter = bool(pos.attackers_to(royalSq, ~pos.side_to_move()));
+                    checkAfter = bool(pos.attackers_to_king(royalSq, ~pos.side_to_move()));
             }
         }
         if (checkAfter)

@@ -1253,6 +1253,7 @@ private:
   Move forced_auto_move_for(Color us) const;
   bool sole_pseudo_royal_mated() const;
   bool is_direct_royal_capture(const ReversiblePieceOnSquare& victim) const;
+  bool extinction_met(Color c, Color claimSide) const;
   bool lion_capture_legal(Move m, const detail::TwoLegPath& twoLegInfo, bool isCapture) const;
   Bitboard attackers_to_base(Square s, Bitboard occupied, Color c, Bitboard janggiCannons) const;
   Bitboard attackers_to_base(Square s, Bitboard occupied, Color c, Bitboard janggiCannons,

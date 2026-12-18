@@ -54,6 +54,44 @@ extinctionValue = loss
 extinctionPieceTypes = k
 blastOnCapture = true
 castling = false
+
+[crush-holes:chess]
+crushTurns = 1
+holeRule = past
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+
+[crush-commoner:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+startFen = k7/8/8/8/8/8/4r3/7K b - - 0 1
+
+[crush-custom-royal:chess]
+king = k:KN
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+
+[crush-any-ext:chess]
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = kq
+extinctionAllPieceTypes = false
+
+[crush-no-chart:chess]
+pieceToCharTable = -
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
 INI
 
 echo "Crush Chess regression tests started"
@@ -209,6 +247,68 @@ assert_contains_literal "$out" "Fen: k7/8/8/8/8/8/8/8 w - - 0 11"
 assert_contains_literal "$out" "info string adjudication reason game_end result mate 0 side_to_move white"
 assert_contains_literal "$out" "bestmove (none)"
 
+# holeRule=past composes with crush; holes on vacated squares stay holes.
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-holes <<'UCI'
+position fen 8/8/8/4k3/4K3/8/8/8 w - - 0 1 moves e4d4 e5d5
+d
+UCI
+)
+assert_contains_literal "$out" "Fen: ********/*6*/*6*/*2k_2*/*2K_2*/*6*/*6*/******** w - - 0 2"
+
+# Kingless commoner extinction: a winning capture on a collapse ply is not
+# lost to the collapse, and simultaneous commoner extinction is a draw.
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-commoner <<'UCI'
+setoption name Verbosity value 2
+position fen k7/8/8/8/4K3/8/4r3/8 b - - 0 10 moves e2e4
+d
+isready
+go depth 1
+UCI
+)
+assert_contains_literal "$out" "Fen: k7/8/8/8/4r3/8/8/8 w - - 0 11"
+assert_contains_literal "$out" "info string adjudication reason game_end result mate 0 side_to_move white"
+assert_contains_literal "$out" "bestmove (none)"
+
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-commoner <<'UCI'
+setoption name Verbosity value 2
+position startpos moves e2e3
+isready
+go depth 1
+UCI
+)
+assert_contains_literal "$out" "info string adjudication reason game_end result cp 0 side_to_move white"
+assert_contains_literal "$out" "bestmove (none)"
+
+# Custom royal kings and multi-type any-extinction variants load and draw on
+# simultaneous collapse extinction.
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-custom-royal <<'UCI'
+setoption name Verbosity value 2
+position startpos moves e2e4 e7e5
+isready
+go depth 1
+UCI
+)
+assert_contains_literal "$out" "info string adjudication reason game_end result cp 0 side_to_move white"
+
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-any-ext <<'UCI'
+setoption name Verbosity value 2
+position startpos moves e2e4 e7e5
+isready
+go depth 1
+UCI
+)
+assert_contains_literal "$out" "info string adjudication reason game_end result cp 0 side_to_move white"
+
+# pieceToCharTable=- used to disagree with the simpleSimulationBase debug check.
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-no-chart <<'UCI'
+position fen 8/8/8/4k3/4K3/8/1P6/8 w - - 0 1
+isready
+go depth 1
+UCI
+)
+assert_contains_literal "$out" "bestmove "
+assert_not_contains_literal "$out" "bestmove (none)"
+
 # Both kings disappearing in the same collapse is a draw.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-fast <<'UCI'
 setoption name Verbosity value 2
@@ -313,13 +413,25 @@ crushLimit = -1
 allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+
+[crush-conflicts:chess]
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+commitGates = true
+potions = true
+petrifyOnCaptureTypes = r
+edgeInsertTypes = p
+pieceDrops = true
+laserGame = true
 INI
 check_out=$("${ENGINE}" check "${bad_ini}" 2>&1 || true)
 assert_contains_literal "$check_out" "crushTurns requires a king-extinction-only variant"
 assert_contains_literal "$check_out" "Variant 'crush-missing' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushTurns - Value must be in range"
 assert_contains_literal "$check_out" "Variant 'crush-negative' has invalid configuration. Skipping."
-assert_contains_literal "$check_out" "crushTurns is incompatible with wallingRule and holeRule."
+assert_contains_literal "$check_out" "crushTurns is incompatible with wallingRule."
 assert_contains_literal "$check_out" "Variant 'crush-walling' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushTurns is incompatible with gravity."
 assert_contains_literal "$check_out" "Variant 'crush-gravity' has invalid configuration. Skipping."
@@ -332,5 +444,11 @@ assert_contains_literal "$check_out" "crushLimit requires crushTurns > 0."
 assert_contains_literal "$check_out" "Variant 'crush-limit-no-turns' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushLimit must be non-negative."
 assert_contains_literal "$check_out" "Variant 'crush-limit-negative' has invalid configuration. Skipping."
+assert_contains_literal "$check_out" "crushTurns is incompatible with commitGates."
+assert_contains_literal "$check_out" "crushTurns is incompatible with potions."
+assert_contains_literal "$check_out" "crushTurns is incompatible with petrifyOnCaptureTypes and petrifyBlastPieces."
+assert_contains_literal "$check_out" "crushTurns is incompatible with edgeInsertTypes."
+assert_contains_literal "$check_out" "crushTurns is incompatible with laserGame."
+assert_contains_literal "$check_out" "Variant 'crush-conflicts' has invalid configuration. Skipping."
 
 echo "Crush Chess regression tests passed"

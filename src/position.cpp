@@ -5202,6 +5202,7 @@ SimulatedMoveInfo Position::simulated_move_info(Move m, bool withEffects) const 
                                       && !var->surroundCaptureEdge
                                       && !var->removeConnectN
                                       && !var->petrifyOnCaptureTypes
+                                      && !var->crushTurns
                                       && !(var->surroundClaimPiece != NO_PIECE_TYPE && var->surroundClaimRegion)
                                       && var->libertyCapture == LibertyAction::NONE
                                       && var->libertySelfCapture == LibertyAction::NONE
@@ -7959,6 +7960,7 @@ bool Position::gives_check(Move m) const {
                          || var->blastPassiveTypes
                          || var->blastPromotion
                          || gravity() != NO_GRAVITY
+                         || (var->crushTurns > 0 && crush_due_next())
                          || var->removeConnectN
                          || var->surroundCaptureOpposite
                          || var->surroundCaptureIntervene
@@ -8007,6 +8009,17 @@ bool Position::gives_check(Move m) const {
           bool slowResult = is_clone_move(m)
                          ? bool(checkers())
                          : (bool(evasion_checkers()) || (laser_game() && royalSq != SQ_NONE && piece_on(royalSq) == NO_PIECE));
+          if (var->crushTurns > 0 && crush_due_next())
+          {
+              if (!allow_checks())
+                  slowResult = bool(evasion_checkers()) || bool(checkers());
+              else
+              {
+                  Square probeRoyalSq = royal_square(sideToMove);
+                  slowResult = probeRoyalSq != SQ_NONE && piece_on(probeRoyalSq) != NO_PIECE
+                            && bool(attackers_to_king(probeRoyalSq, ~sideToMove));
+              }
+          }
 
           in_gives_check_cross_check = false;
 
@@ -8034,6 +8047,19 @@ bool Position::gives_check_impl(Move m) const {
   // Setup/pass-style pseudo-legal moves can exist without a board mover.
   if (mover == NO_PIECE)
       return false;
+
+  if (var->crushTurns > 0 && crush_due_next())
+  {
+      StateInfo nextState;
+      SimulatedMoveGuard clearSimulation(*this, MOVE_NONE);
+      ScopedProbeMove probe(*this, m, nextState);
+      if (!allow_checks())
+          return bool(evasion_checkers()) || bool(checkers());
+      Square royalSq = royal_square(sideToMove);
+      if (royalSq == SQ_NONE || piece_on(royalSq) == NO_PIECE)
+          return false;
+      return bool(attackers_to_king(royalSq, ~sideToMove));
+  }
 
   Square from = from_sq(m);
   Square to = to_sq(m);
@@ -10758,8 +10784,11 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
       const bool crushKingsAlive = !(piece_types() & piece_set(KING))
                                 || (count_with_hand(WHITE, KING) > 0
                                     && count_with_hand(BLACK, KING) > 0);
+      const bool extinctionTriggered = extinction_met(WHITE, them)
+                                    || extinction_met(BLACK, them);
       if (   !is_direct_royal_capture(st->captured)
           && !is_direct_royal_capture(st->extraCaptured)
+          && !extinctionTriggered
           && crushKingsAlive
           && apply_crush(k))
       {
@@ -10769,6 +10798,8 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
               st->forcedJumpHasFollowup = fp != NO_PIECE
                   && compute_forced_jump_followup(st->forcedJumpSquare, st->forcedJumpStep);
           }
+          if (st->pendingClaimPass && !(~pieces() & board_bb()))
+              st->pendingClaimPass = false;
           updatePawnCheckZone();
           st->nnueRefreshNeeded = true;
           dp.dirty_num = 0;
@@ -10810,6 +10841,7 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
           clearDeferred(st->captured.square);
       if (st->extraCaptured)
           clearDeferred(st->extraCaptured.square);
+      deferred &= ~st->wallSquares;
 
       const bool movesPiece = !dropMove && !passMove && !openingSelfRemoval
                            && !is_self_destruct(m) && !is_laser_fire(m)
@@ -10927,14 +10959,14 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
   if (counting_rule())
   {
       if (counting_rule() != ASEAN_COUNTING
-          && (type_of(captured) == PAWN || type_of(secondaryCaptured) == PAWN)
+          && (type_of(captured) == PAWN || type_of(secondaryCaptured) == PAWN || st->crushedCount > 0)
           && count<ALL_PIECES>(~sideToMove) == 1 && !count<PAWN>() && count_limit(~sideToMove))
       {
           st->countingLimit = 2 * count_limit(~sideToMove);
           st->countingPly = 2 * count<ALL_PIECES>() - 1;
       }
 
-      if ((!st->countingLimit || ((directCapture || is_promotion_move(m)) && count<ALL_PIECES>(sideToMove) == 1)) && count_limit(sideToMove))
+      if ((!st->countingLimit || ((directCapture || is_promotion_move(m) || st->crushedCount > 0) && count<ALL_PIECES>(sideToMove) == 1)) && count_limit(sideToMove))
       {
           st->countingLimit = 2 * count_limit(sideToMove);
           st->countingPly = counting_rule() == ASEAN_COUNTING || count<ALL_PIECES>(sideToMove) > 1 ? 0 : 2 * count<ALL_PIECES>();
@@ -12275,6 +12307,39 @@ bool Position::is_direct_royal_capture(const ReversiblePieceOnSquare& victim) co
   return capturedRoyal;
 }
 
+bool Position::extinction_met(Color c, Color claimSide) const {
+
+  if (var->extinctionValue.get(c) == VALUE_NONE)
+      return false;
+  PieceSet extinctTargets = extinction_piece_types(c);
+  PieceSet mustAppear = extinction_must_appear();
+  if (!blast_on_capture())
+      extinctTargets &= ~pseudo_royal_types();
+  if ((mustAppear & piece_set(ALL_PIECES)) && !(st->extinctionSeen[c] & piece_set(ALL_PIECES)))
+      return false;
+
+  bool allTypesExtinct = true;
+  bool anyTypeExtinct = false;
+  bool sawEligibleType = false;
+  for (PieceSet ps = extinctTargets; ps;)
+  {
+      PieceType pt = pop_lsb(ps);
+      if (!(mustAppear & piece_set(ALL_PIECES))
+          && (mustAppear & piece_set(pt)) && !(st->extinctionSeen[c] & piece_set(pt)))
+      {
+          allTypesExtinct = false;
+          continue;
+      }
+      sawEligibleType = true;
+      bool extinct = count_with_hand(c, pt) <= extinction_piece_count(c)
+                  && count_with_hand(~c, pt) >= extinction_opponent_piece_count(c)
+                     + (extinction_claim() && c == claimSide);
+      anyTypeExtinct |= extinct;
+      allTypesExtinct &= extinct;
+  }
+  return sawEligibleType && (extinction_all_piece_types(c) ? allTypesExtinct : anyTypeExtinct);
+}
+
 /// Position::is_immediate_game_end() tests whether the position ends the game
 /// immediately by a variant rule, i.e., there are no more legal moves.
 /// It does not detect stalemates.
@@ -12466,15 +12531,11 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
       }
   }
 
-  // Crush Chess: if both kings are crushed by the same perimeter collapse,
-  // the game is a draw rather than whichever side the extinction loop visits first.
-  // Kingless crush variants have no KING pieces and use their own win conditions.
-  if (   var->crushTurns > 0
-      && st->crushedCount > 0
-      && (piece_types() & piece_set(KING))
-      && (extinction_piece_types(WHITE) & piece_set(KING))
-      && (extinction_piece_types(BLACK) & piece_set(KING))
-      && count_with_hand(WHITE, KING) == 0 && count_with_hand(BLACK, KING) == 0)
+  // Crush Chess: if both sides meet their extinction condition in the same
+  // perimeter collapse, adjudicate as a draw rather than by extinction-loop order.
+  if (var->crushTurns > 0 && st->crushedCount > 0
+      && extinction_met(WHITE, sideToMove) && extinction_met(BLACK, sideToMove)
+      && var->extinctionValue.get(WHITE) == var->extinctionValue.get(BLACK))
   {
       result = VALUE_DRAW;
       return true;
@@ -12487,44 +12548,7 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
   {
       for (Color c : { ~sideToMove, sideToMove })
       {
-          if (var->extinctionValue.get(c) == VALUE_NONE)
-              continue;
-
-          PieceSet extinctTargets = extinction_piece_types(c);
-          PieceSet mustAppear = extinction_must_appear();
-          if (!blast_on_capture())
-              extinctTargets &= ~pseudo_royal_types();
-
-          // An aggregate appearance requirement activates extinction for the
-          // side after any piece of theirs has appeared on the board.
-          if ((mustAppear & piece_set(ALL_PIECES)) && !(st->extinctionSeen[c] & piece_set(ALL_PIECES)))
-              continue;
-
-          bool allTypesExtinct = true;
-          bool anyTypeExtinct = false;
-          bool sawEligibleType = false;
-          for (PieceSet ps = extinctTargets; ps;)
-          {
-              PieceType pt = pop_lsb(ps);
-              if (!(mustAppear & piece_set(ALL_PIECES))
-                  && (mustAppear & piece_set(pt)) && !(st->extinctionSeen[c] & piece_set(pt)))
-              {
-                  allTypesExtinct = false;
-                  continue;
-              }
-              sawEligibleType = true;
-              // Hand pieces still count (crazyhouse-style): captured pieces
-              // convert to the captor's color, so the victim's count still
-              // drops on every loss. Prisoners keep the victim's color, so
-              // counting them would let the captor hoard victims forever and
-              // make extinction unreachable: prison counts as gone.
-              bool extinct = count_with_hand(c, pt) <= extinction_piece_count(c)
-                          && count_with_hand(~c, pt) >= extinction_opponent_piece_count(c) + (extinction_claim() && c == sideToMove);
-              anyTypeExtinct |= extinct;
-              allTypesExtinct &= extinct;
-          }
-
-          if (sawEligibleType && (extinction_all_piece_types(c) ? allTypesExtinct : anyTypeExtinct))
+          if (extinction_met(c, sideToMove))
           {
               result = c == sideToMove ? extinction_value(c, ply) : -extinction_value(c, ply);
               return true;

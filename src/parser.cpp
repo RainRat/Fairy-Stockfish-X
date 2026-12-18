@@ -3486,35 +3486,68 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
             valid = false;
         }
         // Kingless variants need no special adjudication setup. A variant with
-        // a king/kings must use the king-extinction form so a crushed king ends
-        // the game instead of leaving a royal-check variant without its king.
-        if (royal_piece_slot(v) != NO_PIECE_TYPE)
+        // a royal piece must use a royal-extinction loss setup so a crushed
+        // royal ends the game instead of leaving a royal-check variant without it.
+        const PieceType royal = royal_piece_slot(v);
+        if (royal != NO_PIECE_TYPE)
         {
+            const PieceSet royalSet = piece_set(royal);
+            auto coversRoyalExtinction = [&](Color c) {
+                const PieceSet targets = v->extinctionPieceTypes.get(c);
+                return v->extinctionAllPieceTypes.get(c)
+                     ? targets == royalSet
+                     : bool(targets & royalSet);
+            };
             const bool kingExtinctionOnly =
                    v->allowChecks
-                && v->checking != CheckingRule::MATE_ONLY
-                && v->kingType == KING
                 && v->extinctionClaim == false
                 && v->extinctionValue.get(WHITE) == -VALUE_MATE
                 && v->extinctionValue.get(BLACK) == -VALUE_MATE
-                && v->extinctionPieceTypes.get(WHITE) == piece_set(KING)
-                && v->extinctionPieceTypes.get(BLACK) == piece_set(KING)
-                && v->extinctionPieceCount.get(WHITE) == 0
-                && v->extinctionPieceCount.get(BLACK) == 0
-                && v->extinctionOpponentPieceCount.get(WHITE) == 0
-                && v->extinctionOpponentPieceCount.get(BLACK) == 0;
+                && coversRoyalExtinction(WHITE)
+                && coversRoyalExtinction(BLACK);
             if (!kingExtinctionOnly)
             {
                 if (DoCheck)
                     std::cerr << "crushTurns requires a king-extinction-only variant (allowChecks=true, "
-                                 "extinctionValue=loss, extinctionPieceTypes=k, and no pseudo/anti-royals)." << std::endl;
+                                 "extinctionValue=loss, extinctionPieceTypes covering the royal piece, "
+                                 "and extinctionClaim=false)." << std::endl;
                 valid = false;
             }
         }
-        if (v->wallingRule != NO_WALLING || v->holeRule != NO_HOLE)
+        if (v->wallingRule != NO_WALLING)
         {
             if (DoCheck)
-                std::cerr << "crushTurns is incompatible with wallingRule and holeRule." << std::endl;
+                std::cerr << "crushTurns is incompatible with wallingRule." << std::endl;
+            valid = false;
+        }
+        if (v->commitGates)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with commitGates." << std::endl;
+            valid = false;
+        }
+        if (v->potions)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with potions." << std::endl;
+            valid = false;
+        }
+        if (v->petrifyOnCaptureTypes || v->petrifyBlastPieces)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with petrifyOnCaptureTypes and petrifyBlastPieces." << std::endl;
+            valid = false;
+        }
+        if (v->edgeInsertTypes)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with edgeInsertTypes." << std::endl;
+            valid = false;
+        }
+        if (v->laserGame)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with laserGame." << std::endl;
             valid = false;
         }
         if (v->gravity != NO_GRAVITY)
