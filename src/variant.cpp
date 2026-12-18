@@ -2859,6 +2859,7 @@ Variant* Variant::conclude() {
     const bool alwaysUnreliableSee = pointsCounting
                                   || pointsGoal > 0
                                   || captureDemotion
+                                  || crushTurns > 0
                                   || connectN != 0
                                   || connectNForfeit != 0
                                   || connectNxN != 0
@@ -2872,7 +2873,6 @@ Variant* Variant::conclude() {
                                || trapRegion
                                || twoStepPieceTypes
                                || hookPieceTypes
-                               || crushTurns > 0
                                || extinctionValue[WHITE] != VALUE_NONE
                                || extinctionValue[BLACK] != VALUE_NONE
                                || flagRegion[WHITE] || flagRegion[BLACK]

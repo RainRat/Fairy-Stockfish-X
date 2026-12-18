@@ -51,7 +51,7 @@ position fen 8/8/4k3/8/4K3/8/8/8 w - - 0 10 moves e4d4 e6d6
 d
 UCI
 )
-assert_contains_literal "$out" "Fen: ********/*6*/*2k3*/*6*/*2K3*/*6*/*6*/******** w - - 2 11"
+assert_contains_literal "$out" "Fen: ********/*6*/*2k3*/*6*/*2K3*/*6*/*6*/******** w - - 0 11"
 
 # Crushing removes pieces on the ring and clears castling rights there.
 # Moving interior pawns leaves kings/rooks and rights intact until the collapse.
@@ -75,14 +75,14 @@ position fen 8/8/8/4k3/4K3/8/1P6/8 w - - 0 1 moves e4d4 e5d5
 d
 UCI
 )
-assert_contains_literal "$out" "Fen: ********/*6*/*6*/*2k3*/*2K3*/*6*/*P5*/******** w - - 2 2"
+assert_contains_literal "$out" "Fen: ********/*6*/*6*/*2k3*/*2K3*/*6*/*P5*/******** w - - 0 2"
 
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-fast <<'UCI'
 position fen 8/8/8/4k3/4K3/8/1P6/8 w - - 0 1 moves e4d4 e5d5 d4e4 d5e5
 d
 UCI
 )
-assert_contains_literal "$out" "Fen: ********/********/**4**/**2k1**/**2K1**/**4**/********/******** w - - 4 3"
+assert_contains_literal "$out" "Fen: ********/********/**4**/**2k1**/**2K1**/**4**/********/******** w - - 0 3"
 
 # Kingless variants need no extinction setup and must not draw automatically.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-kingless <<'UCI'
@@ -93,7 +93,7 @@ isready
 go depth 1
 UCI
 )
-assert_contains_literal "$out" "Fen: ****/*2*/*1R*/**** w - - 2 2"
+assert_contains_literal "$out" "Fen: ****/*2*/*1R*/**** w - - 0 2"
 assert_not_contains_literal "$out" "adjudication reason game_end"
 assert_contains_literal "$out" "bestmove c2b2"
 
@@ -103,7 +103,7 @@ position startpos moves e4d4 e6d6
 d
 UCI
 )
-assert_contains_literal "$out" "Fen: ********/*6*/*6*/*2k3*/*6*/*2K3*/*6*/*6*/******** w - - 2 2"
+assert_contains_literal "$out" "Fen: ********/*6*/*6*/*2k3*/*6*/*2K3*/*6*/*6*/******** w - - 0 2"
 
 # Pre-walled outer rings are skipped when choosing the next collapse ring.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-fast <<'UCI'
@@ -111,7 +111,7 @@ position fen ********/*6*/*3k2*/*6*/*3K2*/*6*/*6*/******** w - - 0 1 moves e4d4 
 d
 UCI
 )
-assert_contains_literal "$out" "Fen: ********/********/**1k2**/**4**/**1K2**/**4**/********/******** w - - 2 2"
+assert_contains_literal "$out" "Fen: ********/********/**1k2**/**4**/**1K2**/**4**/********/******** w - - 0 2"
 
 # Identical boards at different collapse phases must not share TT results.
 out=$(run_expect "$ENGINE" "$VARIANTS" <<EOF
@@ -169,6 +169,20 @@ UCI
 assert_contains_literal "$out" "info string adjudication reason game_end result mate 0 side_to_move black"
 assert_contains_literal "$out" "bestmove (none)"
 
+# A direct royal capture ends the game before the collapse, so the winning
+# position keeps the surviving king and reloads with the same result.
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-fast <<'UCI'
+setoption name Verbosity value 2
+position fen 4r2k/8/8/8/4K3/8/8/8 b - - 0 10 moves e8e4
+d
+isready
+go depth 1
+UCI
+)
+assert_contains_literal "$out" "Fen: 7k/8/8/8/4r3/8/8/8 w - - 0 11"
+assert_contains_literal "$out" "info string adjudication reason game_end result mate 0 side_to_move white"
+assert_contains_literal "$out" "bestmove (none)"
+
 # Crush variants must be king-extinction-only and avoid incompatible rules.
 bad_ini=$(mktemp)
 fsx_add_exit_cleanup 'rm -f "${bad_ini}"'
@@ -209,6 +223,13 @@ allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
 hexBoard = true
+
+[crush-pseudo:chess]
+king = -
+castling = false
+crushTurns = 1
+pseudoRoyalTypes = q
+startFen = 4q3/8/8/8/8/8/8/4Q3 w - - 0 1
 INI
 check_out=$("${ENGINE}" check "${bad_ini}" 2>&1 || true)
 assert_contains_literal "$check_out" "crushTurns requires a king-extinction-only variant"
@@ -222,5 +243,7 @@ assert_contains_literal "$check_out" "Variant 'crush-gravity' has invalid config
 assert_contains_literal "$check_out" "crushTurns is not supported on wrapped or hexagonal boards."
 assert_contains_literal "$check_out" "Variant 'crush-toroidal' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "Variant 'crush-hex' has invalid configuration. Skipping."
+assert_contains_literal "$check_out" "crushTurns is incompatible with pseudo-royal and anti-royal pieces."
+assert_contains_literal "$check_out" "Variant 'crush-pseudo' has invalid configuration. Skipping."
 
 echo "Crush Chess regression tests passed"

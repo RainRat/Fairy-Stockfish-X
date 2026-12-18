@@ -402,15 +402,26 @@ inline const std::string move_to_san(Position& pos, Move m, Notation n) {
     // gives_check() does not detect pseudo-royal checks, so in those variants
     // test the post-move broad check state instead (upstream #1056).
     const bool givesCheck = pos.gives_check(m);
+    const bool crushCollapse = pos.crush_due_next();
     // Under allowChecks the post-move checkers() mask is empty, so the probe
     // cannot add a suffix. Skip it for pseudo-royal variants in those games
     // (chu/dai-style) where gives_check() is also blind.
-    if ((givesCheck || (!pos.allow_checks() && pos.pseudo_royal_types()))
+    if ((givesCheck || crushCollapse || (!pos.allow_checks() && pos.pseudo_royal_types()))
         && !is_shogi(n) && n != NOTATION_XIANGQI_WXF)
     {
         StateInfo st;
         pos.do_move(m, st);
-        if (givesCheck || pos.checkers())
+        bool checkAfter = givesCheck || pos.checkers();
+        if (crushCollapse)
+        {
+            checkAfter = bool(pos.checkers());
+            // allowChecks variants keep checkers() empty, so check direct attacks
+            // on a surviving opponent king after the collapse.
+            Square royalSq = pos.royal_square(pos.side_to_move());
+            if (!checkAfter && royalSq != SQ_NONE && pos.piece_on(royalSq) != NO_PIECE)
+                checkAfter = bool(pos.attackers_to(royalSq, ~pos.side_to_move()));
+        }
+        if (checkAfter)
             san += MoveList<LEGAL>(pos).size() ? "+" : "#";
         pos.undo_move(m);
     }

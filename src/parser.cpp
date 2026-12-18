@@ -3467,6 +3467,12 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
 
     if (v->crushTurns > 0)
     {
+        if (v->pseudoRoyalTypes || v->antiRoyalTypes)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with pseudo-royal and anti-royal pieces." << std::endl;
+            valid = false;
+        }
         // Kingless variants need no special adjudication setup. A variant with
         // a king/kings must use the king-extinction form so a crushed king ends
         // the game instead of leaving a royal-check variant without its king.
@@ -3476,8 +3482,6 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
                    v->allowChecks
                 && v->checking != CheckingRule::MATE_ONLY
                 && v->kingType == KING
-                && !v->pseudoRoyalTypes
-                && !v->antiRoyalTypes
                 && v->extinctionClaim == false
                 && v->extinctionValue.get(WHITE) == -VALUE_MATE
                 && v->extinctionValue.get(BLACK) == -VALUE_MATE

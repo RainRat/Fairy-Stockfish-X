@@ -222,6 +222,14 @@ crushTurns = 1
 allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+
+[test-crush-color:chess]
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+changingColorTrigger = non-capture
+changingColorPieceTypes = r
 )ini");
     variants.parse_istream<false>(ss);
 }
@@ -1311,6 +1319,23 @@ static void test_crush_state_and_undo() {
     assert(castlingPos.can_castle(ANY_CASTLING));
     castlingPos.undo_move(whitePawn);
     assert(castlingPos.can_castle(ANY_CASTLING));
+
+    Position colorPos;
+    StateInfo colorRoot{}, colorNext{};
+    colorPos.set(variants.get("test-crush-color"),
+                 "8/8/4k3/8/3K4/8/4r3/8 b - - 0 1", false, &colorRoot, nullptr);
+    const Key colorKey = colorPos.key();
+    const std::string colorFen = colorPos.fen();
+    const Move colorMove = make<NORMAL>(SQ_E2, SQ_E1);
+    assert(colorPos.legal(colorMove));
+    colorPos.do_move(colorMove, colorNext);
+    assert(colorPos.wall_squares() & square_bb(SQ_E1));
+    assert(colorPos.piece_on(SQ_E1) == NO_PIECE);
+    assert(colorPos.piece_on(SQ_E2) == NO_PIECE);
+    colorPos.undo_move(colorMove);
+    assert(colorPos.fen() == colorFen);
+    assert(colorPos.key() == colorKey);
+    assert(colorPos.piece_on(SQ_E2) == make_piece(BLACK, ROOK));
 }
 
 int main() {

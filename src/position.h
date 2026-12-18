@@ -395,12 +395,17 @@ struct StateInfoDerived {
 };
 
 struct MoveUndoInfo {
+  static constexpr int MAX_CRUSH_PIECES = 2 * (FILE_NB + RANK_NB);
   Bitboard   bycatchSquares = Bitboard(0);
-  // Subset of bycatchSquares removed by crushTurns; not capture transfers.
-  Bitboard   crushedSquares = Bitboard(0);
   Bitboard   trapRemoved = Bitboard(0);
   Bitboard   libertySelfRemoved = Bitboard(0);
   PackedReversiblePiece bycatchPieces[SQUARE_NB];
+  // Pieces removed by crushTurns are restored before all other move effects
+  // on undo, so they use dedicated LIFO storage rather than bycatchPieces.
+  Square     crushedPieceSquares[MAX_CRUSH_PIECES] = {};
+  PackedReversiblePiece crushedPieceStates[MAX_CRUSH_PIECES];
+  uint8_t    crushedPieceOrientations[MAX_CRUSH_PIECES] = {};
+  int        crushedCount = 0;
   Bitboard   blastPromotedSquares = Bitboard(0);
   Bitboard   laserTransformedSquares = Bitboard(0);
   ReversiblePieceOnSquare captured;
@@ -437,7 +442,7 @@ struct MoveUndoInfo {
 
   void clear() {
     bycatchSquares = Bitboard(0);
-    crushedSquares = Bitboard(0);
+    crushedCount = 0;
     trapRemoved = Bitboard(0);
     libertySelfRemoved = Bitboard(0);
     for (auto& saved : bycatchPieces)
@@ -476,7 +481,7 @@ struct MoveUndoInfo {
 #ifndef NDEBUG
   bool empty() const {
     return bycatchSquares == Bitboard(0)
-        && crushedSquares == Bitboard(0)
+        && crushedCount == 0
         && trapRemoved == Bitboard(0)
         && libertySelfRemoved == Bitboard(0)
         && blastPromotedSquares == Bitboard(0)
@@ -704,6 +709,9 @@ public:
   Bitboard blast_squares(Square to) const;
   int remove_connect_n() const;
   bool remove_connect_n_by_type() const;
+  int crush_turns() const;
+  bool crush_enabled() const;
+  bool crush_due_next() const;
   PieceSet mutually_immune_types() const;
   bool surround_capture_opposite() const;
   bool surround_capture_intervene() const;
@@ -1242,6 +1250,7 @@ private:
   Square auto_move_piece_square(Color us) const;
   Move forced_auto_move_for(Color us) const;
   bool sole_pseudo_royal_mated() const;
+  bool is_direct_royal_capture(const ReversiblePieceOnSquare& victim) const;
   bool lion_capture_legal(Move m, const detail::TwoLegPath& twoLegInfo, bool isCapture) const;
   Bitboard attackers_to_base(Square s, Bitboard occupied, Color c, Bitboard janggiCannons) const;
   Bitboard attackers_to_base(Square s, Bitboard occupied, Color c, Bitboard janggiCannons,
@@ -1800,6 +1809,20 @@ inline int Position::remove_connect_n() const {
 inline bool Position::remove_connect_n_by_type() const {
   assert(var != nullptr);
   return var->removeConnectNByType;
+}
+
+inline int Position::crush_turns() const {
+  assert(var != nullptr);
+  return var->crushTurns;
+}
+
+inline bool Position::crush_enabled() const {
+  return crush_turns() > 0;
+}
+
+inline bool Position::crush_due_next() const {
+  const int turns = crush_turns();
+  return turns > 0 && (gamePly + 1) % (2 * turns) == 0;
 }
 
 inline PieceSet Position::mutually_immune_types() const {

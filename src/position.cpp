@@ -8569,10 +8569,11 @@ bool Position::apply_crush(Key& k) {
       return false;
 
   const int maxDepth = std::min(int(max_rank()), int(max_file())) / 2;
+  Bitboard ring = Bitboard(0);
   int depth = 0;
   while (depth <= maxDepth)
   {
-      Bitboard ring = crush_ring_mask(depth);
+      ring = crush_ring_mask(depth);
       if (ring & ~st->wallSquares)
           break;
       ++depth;
@@ -8580,13 +8581,17 @@ bool Position::apply_crush(Key& k) {
   if (depth > maxDepth)
       return false;
 
-  Bitboard targets = crush_ring_mask(depth);
   bool changed = false;
-  while (targets)
+  while (ring)
   {
-      Square sq = pop_lsb(targets);
+      Square sq = pop_lsb(ring);
       if (st->wallSquares & sq)
           continue;
+      if (gating())
+      {
+          st->gatesBB[WHITE] &= ~square_bb(sq);
+          st->gatesBB[BLACK] &= ~square_bb(sq);
+      }
       if (st->deadSquares & sq)
       {
           st->deadSquares &= ~sq;
@@ -8600,9 +8605,11 @@ bool Position::apply_crush(Key& k) {
       Piece pc = piece_on(sq);
       if (pc != NO_PIECE)
       {
-          st->bycatchPieces[sq].set(pc, is_promoted(sq), unpromoted_piece_on(sq));
-          st->bycatchSquares |= sq;
-          st->crushedSquares |= sq;
+          assert(st->crushedCount < MoveUndoInfo::MAX_CRUSH_PIECES);
+          st->crushedPieceSquares[st->crushedCount] = sq;
+          st->crushedPieceStates[st->crushedCount].set(pc, is_promoted(sq), unpromoted_piece_on(sq));
+          st->crushedPieceOrientations[st->crushedCount] = uint8_t(orientation_on(sq));
+          ++st->crushedCount;
           remove_piece(sq);
           k ^= Zobrist::psq[pc][sq];
           st->materialKey ^= Zobrist::psq[pc][pieceCount[pc]];
@@ -8616,8 +8623,6 @@ bool Position::apply_crush(Key& k) {
               st->castlingRights &= ~castlingRightsMask[sq];
               k ^= Zobrist::castling[st->castlingRights];
           }
-          if (gating())
-              st->gatesBB[color_of(pc)] &= ~square_bb(sq);
       }
       if (st->epSquares & sq)
       {
@@ -8629,6 +8634,8 @@ bool Position::apply_crush(Key& k) {
       k ^= Zobrist::wall[sq];
       changed = true;
   }
+  if (changed)
+      st->rule50 = 0;
   return changed;
 }
 
@@ -10738,8 +10745,17 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
       updatePawnCheckZone();
   }
 
-  if (var->crushTurns > 0 && apply_crush(k))
+  if (   var->crushTurns > 0
+      && !is_direct_royal_capture(st->captured)
+      && !is_direct_royal_capture(st->extraCaptured)
+      && apply_crush(k))
   {
+      if (forced_jump_continuation() && st->forcedJumpHasFollowup)
+      {
+          const Piece fp = piece_on(st->forcedJumpSquare);
+          st->forcedJumpHasFollowup = fp != NO_PIECE
+              && compute_forced_jump_followup(st->forcedJumpSquare, st->forcedJumpStep);
+      }
       updatePawnCheckZone();
       st->nnueRefreshNeeded = true;
       dp.dirty_num = 0;
@@ -11045,6 +11061,22 @@ void Position::undo_move(Move m) {
   byTypeBB[ALL_PIECES] ^= st->wallSquares ^ st->previous->wallSquares;
   byTypeBB[ALL_PIECES] ^= st->deadSquares ^ st->previous->deadSquares;
 
+  // Crush runs last in do_move(), so restore its pieces first on undo.
+  if (st->crushedCount)
+  {
+      for (int i = 0; i < st->crushedCount; ++i)
+      {
+          Square sq = st->crushedPieceSquares[i];
+          if (piece_on(sq) != NO_PIECE)
+              continue;
+          const PackedReversiblePiece& saved = st->crushedPieceStates[i];
+          put_piece(saved.piece(), sq, saved.promoted(), saved.unpromoted());
+          if (is_oriented(type_of(saved.piece())))
+              set_orientation(sq, st->crushedPieceOrientations[i]);
+      }
+      pc = piece_on(moverSq);
+  }
+
   if (st->gravity.active())
   {
       Bitboard restoreMask = st->gravity.squares;
@@ -11114,7 +11146,6 @@ void Position::undo_move(Move m) {
           Piece originalBpc = unpromotedBpc != NO_PIECE ? unpromotedBpc : bpc;
           bool wasBlastPromoted = bool(st->blastPromotedSquares & bsq);
           bool wasLaserTransformed = bool(st->laserTransformedSquares & bsq);
-          bool wasCrushed = bool(st->crushedSquares & bsq);
 
           // Update board and piece lists
           if (bpc || wasBlastPromoted)
@@ -11130,7 +11161,6 @@ void Position::undo_move(Move m) {
                                                            main_promotion_pawn_type(color_of(originalBpc)));
               if (   !wasBlastPromoted
                    && !wasLaserTransformed
-                   && !wasCrushed
                    && !petrifiedCenter
                    && !(st->libertySelfRemoved & bsq)
                    && !(st->trapRemoved & bsq))
@@ -12207,6 +12237,31 @@ bool Position::sole_pseudo_royal_mated() const {
   return true;
 }
 
+bool Position::is_direct_royal_capture(const ReversiblePieceOnSquare& victim) const {
+
+  if (victim.piece.piece == NO_PIECE)
+      return false;
+  Color capturedColor = color_of(victim.piece.piece);
+  PieceType capturedType = type_of(victim.piece.piece);
+  // In multi-royal capture variants a physical king is only one of the
+  // remaining royal candidates. Let the pseudo-royal loss rule decide
+  // when the last candidate has been removed.
+  bool capturedRoyal = capturedType == KING
+                    && !(pseudo_royal_types() & piece_set(KING));
+
+  if (!capturedRoyal && !(pseudo_royal_types() & piece_set(capturedType))
+      && king_type() != NO_PIECE_TYPE && capturedType == king_type())
+  {
+      // If the variant does not use physical KING pieces, capturing the
+      // king_type() piece is itself a direct royal capture.
+      // Otherwise require that side's physical KING to be gone.
+      const bool usesPhysicalKings = count(WHITE, KING) + count(BLACK, KING) > 0;
+      capturedRoyal = !usesPhysicalKings || count(capturedColor, KING) == 0;
+  }
+
+  return capturedRoyal;
+}
+
 /// Position::is_immediate_game_end() tests whether the position ends the game
 /// immediately by a variant rule, i.e., there are no more legal moves.
 /// It does not detect stalemates.
@@ -12224,31 +12279,11 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
   {
       const ReversiblePieceOnSquare& victim =
           victimIdx == 0 ? st->captured : st->extraCaptured;
-      if (victim.piece.piece == NO_PIECE)
+      if (!is_direct_royal_capture(victim))
           continue;
       Color capturedColor = color_of(victim.piece.piece);
-      PieceType capturedType = type_of(victim.piece.piece);
-      // In multi-royal capture variants a physical king is only one of the
-      // remaining royal candidates. Let the pseudo-royal loss rule decide
-      // when the last candidate has been removed.
-      bool capturedRoyal = capturedType == KING
-                        && !(pseudo_royal_types() & piece_set(KING));
-
-      if (!capturedRoyal && !(pseudo_royal_types() & piece_set(capturedType))
-          && king_type() != NO_PIECE_TYPE && capturedType == king_type())
-      {
-          // If the variant does not use physical KING pieces, capturing the
-          // king_type() piece is itself a direct royal capture.
-          // Otherwise require that side's physical KING to be gone.
-          const bool usesPhysicalKings = count(WHITE, KING) + count(BLACK, KING) > 0;
-          capturedRoyal = !usesPhysicalKings || count(capturedColor, KING) == 0;
-      }
-
-      if (capturedRoyal)
-      {
-          result = capturedColor == sideToMove ? mated_in(ply) : mate_in(ply);
-          return true;
-      }
+      result = capturedColor == sideToMove ? mated_in(ply) : mate_in(ply);
+      return true;
   }
 
   // Laser destruction of a royal KING also ends the game immediately.
@@ -12259,7 +12294,7 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
   {
       bool destroyedRoyal[COLOR_NB] = { false, false };
       Bitboard destroyed = st->bycatchSquares
-                         & ~(st->laserTransformedSquares | st->blastPromotedSquares | st->crushedSquares);
+                         & ~(st->laserTransformedSquares | st->blastPromotedSquares);
       while (destroyed)
       {
           Square sq = pop_lsb(destroyed);
@@ -12425,7 +12460,7 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
       && (piece_types() & piece_set(KING))
       && (extinction_piece_types(WHITE) & piece_set(KING))
       && (extinction_piece_types(BLACK) & piece_set(KING))
-      && count<KING>(WHITE) == 0 && count<KING>(BLACK) == 0)
+      && count_with_hand(WHITE, KING) == 0 && count_with_hand(BLACK, KING) == 0)
   {
       result = VALUE_DRAW;
       return true;
@@ -13513,6 +13548,7 @@ bool Position::see_pruning_unreliable() const {
                       || var->hookPieceTypes
                       || var->freezePieceTypes
                       || var->trapRegion
+                      || var->crushTurns > 0
                       || extinction_value(WHITE) != VALUE_NONE
                       || extinction_value(BLACK) != VALUE_NONE
                       || flag_region(WHITE) || flag_region(BLACK)
