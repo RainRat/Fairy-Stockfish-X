@@ -10781,6 +10781,7 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
 
   if (var->crushTurns > 0)
   {
+      // Literal KING royal guard; extinction_met() covers kingless and custom royal setups.
       const bool crushKingsAlive = !(piece_types() & piece_set(KING))
                                 || (count_with_hand(WHITE, KING) > 0
                                     && count_with_hand(BLACK, KING) > 0);

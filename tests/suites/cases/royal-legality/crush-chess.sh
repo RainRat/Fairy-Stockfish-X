@@ -92,6 +92,16 @@ crushTurns = 1
 allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+
+[crush-drops:chess]
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+pieceDrops = true
+captureType = hand
+pocketSize = 6
+startFen = 8/8/4k3/8/4K3/4P3/8/4Q3[Q] w - - 0 1
 INI
 
 echo "Crush Chess regression tests started"
@@ -308,6 +318,18 @@ UCI
 )
 assert_contains_literal "$out" "bestmove "
 assert_not_contains_literal "$out" "bestmove (none)"
+
+# Drop variants keep their hand across collapses; drops cannot target walls.
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-drops <<'UCI'
+position startpos moves e1e2 e6e5
+d
+go perft 1
+UCI
+)
+assert_contains_literal "$out" "Fen: ********/*6*/*6*/*3k2*/*3K2*/*3P2*/*3Q2*/********[Q] w - - 0 2"
+assert_contains_literal "$out" "Q@d4: 1"
+assert_not_contains_literal "$out" "Q@a1: 1"
+assert_contains_literal "$out" "Nodes searched: 49"
 
 # Both kings disappearing in the same collapse is a draw.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-fast <<'UCI'
