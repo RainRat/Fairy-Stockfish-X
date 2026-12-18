@@ -32,6 +32,20 @@ maxRank = 4
 maxFile = 4
 pieceToCharTable = -
 startFen = 4/r3/4/2R1 w - - 0 1
+
+[crush-limited:chess]
+crushTurns = 1
+crushLimit = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+
+[crush-limited-two:chess]
+crushTurns = 1
+crushLimit = 2
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
 INI
 
 echo "Crush Chess regression tests started"
@@ -136,6 +150,28 @@ EOF
 assert_contains "$out" 'score mate -1'
 assert_contains "$out" 'score cp'
 
+# crushLimit caps the number of perimeter collapses per game.
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-limited <<'UCI'
+position fen 8/8/8/4k3/4K3/8/1P6/8 w - - 0 1 moves e4d4 e5d5
+d
+UCI
+)
+assert_contains_literal "$out" "Fen: ********/*6*/*6*/*2k3*/*2K3*/*6*/*P5*/******** w - - 0 2"
+
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-limited <<'UCI'
+position fen 8/8/8/4k3/4K3/8/1P6/8 w - - 0 1 moves e4d4 e5d5 d4e4 d5e5
+d
+UCI
+)
+assert_contains_literal "$out" "Fen: ********/*6*/*6*/*3k2*/*3K2*/*6*/*P5*/******** w - - 2 3"
+
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-limited-two <<'UCI'
+position fen 8/8/8/4k3/4K3/8/1P6/8 w - - 0 1 moves e4d4 e5d5 d4e4 d5e5
+d
+UCI
+)
+assert_contains_literal "$out" "Fen: ********/********/**4**/**2k1**/**2K1**/**4**/********/******** w - - 0 3"
+
 # Both kings disappearing in the same collapse is a draw.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-fast <<'UCI'
 setoption name Verbosity value 2
@@ -230,6 +266,16 @@ castling = false
 crushTurns = 1
 pseudoRoyalTypes = q
 startFen = 4q3/8/8/8/8/8/8/4Q3 w - - 0 1
+
+[crush-limit-no-turns:chess]
+crushLimit = 2
+
+[crush-limit-negative:chess]
+crushTurns = 1
+crushLimit = -1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
 INI
 check_out=$("${ENGINE}" check "${bad_ini}" 2>&1 || true)
 assert_contains_literal "$check_out" "crushTurns requires a king-extinction-only variant"
@@ -245,5 +291,9 @@ assert_contains_literal "$check_out" "Variant 'crush-toroidal' has invalid confi
 assert_contains_literal "$check_out" "Variant 'crush-hex' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushTurns is incompatible with pseudo-royal and anti-royal pieces."
 assert_contains_literal "$check_out" "Variant 'crush-pseudo' has invalid configuration. Skipping."
+assert_contains_literal "$check_out" "crushLimit requires crushTurns > 0."
+assert_contains_literal "$check_out" "Variant 'crush-limit-no-turns' has invalid configuration. Skipping."
+assert_contains_literal "$check_out" "crushLimit must be non-negative."
+assert_contains_literal "$check_out" "Variant 'crush-limit-negative' has invalid configuration. Skipping."
 
 echo "Crush Chess regression tests passed"

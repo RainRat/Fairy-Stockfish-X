@@ -1099,7 +1099,7 @@ namespace {
         &&  pos.count<ALL_PIECES>(~us) != pos.count<PAWN>(~us)
         && !pos.flip_enclosed_pieces()
         // Crush collapses depend on the absolute ply; null moves do not advance it.
-        && !pos.crush_enabled()
+        && !pos.crush_active()
         && (ss->ply >= thisThread->nmpMinPly || us != thisThread->nmpColor))
     {
         assert(eval - beta >= 0);

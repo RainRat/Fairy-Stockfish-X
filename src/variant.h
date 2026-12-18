@@ -222,6 +222,8 @@ struct Variant {
   // Number of full turns (each player makes this many moves) between
   // perimeter collapses. Zero disables crushing.
   int crushTurns = 0;
+  // Maximum number of perimeter collapses per game. Zero means unlimited.
+  int crushLimit = 0;
   bool surroundCaptureOpposite = false;
   int surroundCaptureCount = 1;
   bool surroundCaptureIntervene = false;

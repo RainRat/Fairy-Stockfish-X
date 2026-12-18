@@ -2081,6 +2081,12 @@ bool VariantParser<DoCheck>::parse_official_options(Variant* v) {
             std::cerr << "crushTurns - Value must be in range [0, " << std::numeric_limits<int>::max() / 2 << "]." << std::endl;
         return false;
     }
+    parse_attribute("crushLimit", v->crushLimit);
+    if (v->crushLimit < 0) {
+        if (DoCheck)
+            std::cerr << "crushLimit must be non-negative." << std::endl;
+        return false;
+    }
     parse_attribute("surroundCaptureOpposite", v->surroundCaptureOpposite);
     parse_attribute("surroundCaptureCount", v->surroundCaptureCount);
     if (v->surroundCaptureCount < 1 || v->surroundCaptureCount > int(SQUARE_NB)) {
@@ -3465,6 +3471,12 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
         }
     }
 
+    if (v->crushLimit > 0 && v->crushTurns == 0)
+    {
+        if (DoCheck)
+            std::cerr << "crushLimit requires crushTurns > 0." << std::endl;
+        valid = false;
+    }
     if (v->crushTurns > 0)
     {
         if (v->pseudoRoyalTypes || v->antiRoyalTypes)

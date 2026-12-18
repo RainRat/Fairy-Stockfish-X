@@ -965,8 +965,13 @@ namespace {
 
   // Crush timing is derived from gamePly, so identical boards at different
   // points in the collapse cycle are distinct game states for TT and repetition.
-  inline void xor_crush_phase(Key& key, int ply, int crushTurns) {
-      if (crushTurns > 0)
+  inline bool crush_active_at(int ply, int crushTurns, int crushLimit) {
+      return crushTurns > 0
+          && (crushLimit <= 0 || ply / (2 * crushTurns) < crushLimit);
+  }
+
+  inline void xor_crush_phase(Key& key, int ply, int crushTurns, int crushLimit) {
+      if (crush_active_at(ply, crushTurns, crushLimit))
           key ^= make_key(uint64_t(ply % (2 * crushTurns)) + (uint64_t(1) << 32));
   }
 
@@ -2694,7 +2699,7 @@ void Position::recompute_state_hashes_and_material(StateInfo* si) const {
   if (sideToMove == BLACK)
       si->key ^= Zobrist::side;
 
-  xor_crush_phase(si->key, gamePly, var->crushTurns);
+  xor_crush_phase(si->key, gamePly, var->crushTurns, var->crushLimit);
 
   si->key ^= Zobrist::castling[si->castlingRights];
 
@@ -8565,7 +8570,10 @@ Bitboard Position::crush_ring_mask(int depth) const {
 }
 
 bool Position::apply_crush(Key& k) {
-  if (var->crushTurns <= 0 || gamePly <= 0 || gamePly % (2 * var->crushTurns) != 0)
+  const int period = 2 * var->crushTurns;
+  if (var->crushTurns <= 0 || gamePly <= 0 || gamePly % period != 0)
+      return false;
+  if (var->crushLimit > 0 && gamePly / period > var->crushLimit)
       return false;
 
   const int maxDepth = std::min(int(max_rank()), int(max_file())) / 2;
@@ -8818,8 +8826,8 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
   ++gamePly;
   if (var->crushTurns > 0)
   {
-      xor_crush_phase(k, oldGamePly, var->crushTurns);
-      xor_crush_phase(k, gamePly, var->crushTurns);
+      xor_crush_phase(k, oldGamePly, var->crushTurns, var->crushLimit);
+      xor_crush_phase(k, gamePly, var->crushTurns, var->crushLimit);
   }
   if (!currentMultimovePass && !currentClaimPass)
       ++st->rule50;
@@ -11658,8 +11666,8 @@ void Position::do_null_move(StateInfo& newSt) {
       ++gamePly;
   if (var->crushTurns > 0 && gamePly != oldGamePly)
   {
-      xor_crush_phase(st->key, oldGamePly, var->crushTurns);
-      xor_crush_phase(st->key, gamePly, var->crushTurns);
+      xor_crush_phase(st->key, oldGamePly, var->crushTurns, var->crushLimit);
+      xor_crush_phase(st->key, gamePly, var->crushTurns, var->crushLimit);
   }
   st->evasionCheckersBB = compute_evasion_checkers_bb(sideToMove);
   set_check_info(st);

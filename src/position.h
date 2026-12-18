@@ -710,7 +710,9 @@ public:
   int remove_connect_n() const;
   bool remove_connect_n_by_type() const;
   int crush_turns() const;
+  int crush_limit() const;
   bool crush_enabled() const;
+  bool crush_active() const;
   bool crush_due_next() const;
   PieceSet mutually_immune_types() const;
   bool surround_capture_opposite() const;
@@ -1816,13 +1818,33 @@ inline int Position::crush_turns() const {
   return var->crushTurns;
 }
 
+inline int Position::crush_limit() const {
+  assert(var != nullptr);
+  return var->crushLimit;
+}
+
 inline bool Position::crush_enabled() const {
   return crush_turns() > 0;
 }
 
+inline bool Position::crush_active() const {
+  const int turns = crush_turns();
+  if (turns <= 0)
+      return false;
+  const int limit = crush_limit();
+  return limit <= 0 || gamePly / (2 * turns) < limit;
+}
+
 inline bool Position::crush_due_next() const {
   const int turns = crush_turns();
-  return turns > 0 && (gamePly + 1) % (2 * turns) == 0;
+  if (turns <= 0)
+      return false;
+  const int period = 2 * turns;
+  const int nextPly = gamePly + 1;
+  if (nextPly % period != 0)
+      return false;
+  const int limit = crush_limit();
+  return limit <= 0 || nextPly / period <= limit;
 }
 
 inline PieceSet Position::mutually_immune_types() const {
