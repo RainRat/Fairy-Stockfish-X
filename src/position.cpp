@@ -10753,9 +10753,13 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
       updatePawnCheckZone();
   }
 
+  const bool crushKingsAlive = !(piece_types() & piece_set(KING))
+                            || (count_with_hand(WHITE, KING) > 0
+                                && count_with_hand(BLACK, KING) > 0);
   if (   var->crushTurns > 0
       && !is_direct_royal_capture(st->captured)
       && !is_direct_royal_capture(st->extraCaptured)
+      && crushKingsAlive
       && apply_crush(k))
   {
       if (forced_jump_continuation() && st->forcedJumpHasFollowup)
@@ -13477,7 +13481,7 @@ bool Position::has_game_cycle(int ply) const {
   // Only the twofold and threefold rules are modelled: stp->repetition
   // separates "occurred twice" from "occurred three times", which is what
   // "one more move draws" needs, and says nothing about longer rules.
-  if (end < 3 || n_fold_rule() < 2 || n_fold_rule() > 3 || var->nFoldValue.get(WHITE) != VALUE_DRAW || var->nFoldValue.get(BLACK) != VALUE_DRAW || var->perpetualCheckIllegal || var->materialCounting || var->moveRepetitionIllegal || walling_rule() == DUCK || var->crushTurns > 0)
+  if (end < 3 || n_fold_rule() < 2 || n_fold_rule() > 3 || var->nFoldValue.get(WHITE) != VALUE_DRAW || var->nFoldValue.get(BLACK) != VALUE_DRAW || var->perpetualCheckIllegal || var->materialCounting || var->moveRepetitionIllegal || walling_rule() == DUCK || crush_active())
     return false;
 
   // The cuckoo heuristic assumes the shuttle move stays available and that a

@@ -414,12 +414,17 @@ inline const std::string move_to_san(Position& pos, Move m, Notation n) {
         bool checkAfter = givesCheck || pos.checkers();
         if (crushCollapse)
         {
-            checkAfter = bool(pos.checkers());
-            // allowChecks variants keep checkers() empty, so check direct attacks
-            // on a surviving opponent king after the collapse.
-            Square royalSq = pos.royal_square(pos.side_to_move());
-            if (!checkAfter && royalSq != SQ_NONE && pos.piece_on(royalSq) != NO_PIECE)
-                checkAfter = bool(pos.attackers_to(royalSq, ~pos.side_to_move()));
+            Value collapseResult = VALUE_NONE;
+            checkAfter = false;
+            if (!pos.is_immediate_game_end(collapseResult))
+            {
+                checkAfter = bool(pos.checkers());
+                // allowChecks variants keep checkers() empty, so check direct attacks
+                // on a surviving opponent king after the collapse.
+                Square royalSq = pos.royal_square(pos.side_to_move());
+                if (!checkAfter && royalSq != SQ_NONE && pos.piece_on(royalSq) != NO_PIECE)
+                    checkAfter = bool(pos.attackers_to(royalSq, ~pos.side_to_move()));
+            }
         }
         if (checkAfter)
             san += MoveList<LEGAL>(pos).size() ? "+" : "#";

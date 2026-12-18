@@ -230,6 +230,13 @@ extinctionValue = loss
 extinctionPieceTypes = k
 changingColorTrigger = non-capture
 changingColorPieceTypes = r
+
+[test-crush-limit:chess]
+crushTurns = 1
+crushLimit = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
 )ini");
     variants.parse_istream<false>(ss);
 }
@@ -1338,6 +1345,70 @@ static void test_crush_state_and_undo() {
     assert(colorPos.piece_on(SQ_E2) == make_piece(BLACK, ROOK));
 }
 
+static void test_crush_limit_boundary() {
+    Position pos;
+    StateInfo root{}, s1{}, s2{};
+    pos.set(variants.get("test-crush-limit"), "8/8/8/4k3/4K3/8/1P6/8 w - - 0 1",
+            false, &root, nullptr);
+    const Key rootKey = pos.key();
+    const std::string rootFen = pos.fen();
+
+    const Move m1 = make<NORMAL>(SQ_E4, SQ_D4);
+    const Move m2 = make<NORMAL>(SQ_E5, SQ_D5);
+    assert(pos.legal(m1));
+    pos.do_move(m1, s1);
+    const Key beforeLimitKey = pos.key();
+    const std::string beforeLimitFen = pos.fen();
+
+    Position reloadBefore;
+    StateInfo reloadBeforeState{};
+    reloadBefore.set(variants.get("test-crush-limit"), beforeLimitFen, false, &reloadBeforeState, nullptr);
+    assert(reloadBefore.fen() == beforeLimitFen);
+    assert(reloadBefore.key() == beforeLimitKey);
+
+    assert(pos.legal(m2));
+    pos.do_move(m2, s2);
+    const Key afterLimitKey = pos.key();
+    const std::string afterLimitFen = pos.fen();
+    assert(pos.wall_squares() & square_bb(SQ_A1));
+    assert(!(pos.wall_squares() & square_bb(SQ_B2)));
+
+    Position reloadAfter;
+    StateInfo reloadAfterState{};
+    reloadAfter.set(variants.get("test-crush-limit"), afterLimitFen, false, &reloadAfterState, nullptr);
+    assert(reloadAfter.fen() == afterLimitFen);
+    assert(reloadAfter.key() == afterLimitKey);
+
+    pos.undo_move(m2);
+    assert(pos.fen() == beforeLimitFen);
+    assert(pos.key() == beforeLimitKey);
+    StateInfo s2Again{};
+    pos.do_move(m2, s2Again);
+    assert(pos.fen() == afterLimitFen);
+    assert(pos.key() == afterLimitKey);
+
+    const Move cycle[] = {
+        make<NORMAL>(SQ_D4, SQ_E4), make<NORMAL>(SQ_D5, SQ_E5),
+        make<NORMAL>(SQ_E4, SQ_D4), make<NORMAL>(SQ_E5, SQ_D5)
+    };
+    StateInfo cycleStates[4];
+    for (int i = 0; i < 4; ++i)
+    {
+        assert(pos.legal(cycle[i]));
+        pos.do_move(cycle[i], cycleStates[i]);
+    }
+    assert(pos.key() == afterLimitKey);
+    assert(pos.state()->repetition != 0);
+    pos.undo_move(cycle[3]);
+    pos.undo_move(cycle[2]);
+    pos.undo_move(cycle[1]);
+    pos.undo_move(cycle[0]);
+    pos.undo_move(m2);
+    pos.undo_move(m1);
+    assert(pos.fen() == rootFen);
+    assert(pos.key() == rootKey);
+}
+
 int main() {
     init_test_engine();
     load_variants();
@@ -1376,6 +1447,7 @@ int main() {
     test_blast_capture_evasion_to_two_leg_check();
     test_via_only_capture_effects();
     test_crush_state_and_undo();
+    test_crush_limit_boundary();
     return 0;
 }
 EOF

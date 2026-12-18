@@ -46,6 +46,14 @@ crushLimit = 2
 allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+
+[crush-blast:chess]
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+blastOnCapture = true
+castling = false
 INI
 
 echo "Crush Chess regression tests started"
@@ -161,9 +169,13 @@ assert_contains_literal "$out" "Fen: ********/*6*/*6*/*2k3*/*2K3*/*6*/*P5*/*****
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-limited <<'UCI'
 position fen 8/8/8/4k3/4K3/8/1P6/8 w - - 0 1 moves e4d4 e5d5 d4e4 d5e5
 d
+isready
+go depth 4
 UCI
 )
 assert_contains_literal "$out" "Fen: ********/*6*/*6*/*3k2*/*3K2*/*6*/*P5*/******** w - - 2 3"
+assert_contains_literal "$out" "bestmove "
+assert_not_contains_literal "$out" "bestmove (none)"
 
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-limited-two <<'UCI'
 position fen 8/8/8/4k3/4K3/8/1P6/8 w - - 0 1 moves e4d4 e5d5 d4e4 d5e5
@@ -171,6 +183,31 @@ d
 UCI
 )
 assert_contains_literal "$out" "Fen: ********/********/**4**/**2k1**/**2K1**/**4**/********/******** w - - 0 3"
+
+# A terminal collapse move is not a check or checkmate, even if the surviving
+# rook attacks the opponent king.
+out=$(run_uci "$ENGINE" "$VARIANTS" crush-chess <<'UCI'
+position fen k3r3/8/8/8/4K3/8/8/8 b - - 0 10
+legal san
+UCI
+)
+assert_contains_literal "$out" "Re5"
+assert_not_contains_literal "$out" "Re5#"
+assert_not_contains_literal "$out" "Re5+"
+
+# A non-direct king kill (blast) on a collapse ply also ends the game before
+# the collapse can remove the surviving king.
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-blast <<'UCI'
+setoption name Verbosity value 2
+position fen k3r3/8/8/4P3/4K3/8/8/8 b - - 0 10 moves e8e5
+d
+isready
+go depth 1
+UCI
+)
+assert_contains_literal "$out" "Fen: k7/8/8/8/8/8/8/8 w - - 0 11"
+assert_contains_literal "$out" "info string adjudication reason game_end result mate 0 side_to_move white"
+assert_contains_literal "$out" "bestmove (none)"
 
 # Both kings disappearing in the same collapse is a draw.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-fast <<'UCI'
