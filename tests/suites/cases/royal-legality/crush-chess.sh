@@ -9,19 +9,32 @@ init_test_env "${1:-}" "${2:-}" "Crush Chess"
 
 load_inline_variants <<'INI'
 [crush-fast:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 crushTurns = 1
-allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[crush-simul-default:chess]
+king = -
+commoner = k
+castlingKingPiece = k
+crushTurns = 1
 extinctionValue = loss
 extinctionPieceTypes = k
 
 [crush-9x8:chess]
+king = -
+commoner = k
 maxRank = 9
 maxFile = h
 castling = false
 crushTurns = 1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+extinctionSimulValue = draw
 startFen = 8/8/8/4k3/8/4K3/8/8/8 w - - 0 1
 
 [crush-kingless:chess]
@@ -34,129 +47,155 @@ pieceToCharTable = -
 startFen = 4/r3/4/2R1 w - - 0 1
 
 [crush-limited:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 crushTurns = 1
 crushLimit = 1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+extinctionSimulValue = draw
 
 [crush-limited-two:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 crushTurns = 1
 crushLimit = 2
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+extinctionSimulValue = draw
 
 [crush-blast:chess]
+king = -
+commoner = k
 crushTurns = 1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+extinctionSimulValue = draw
 blastOnCapture = true
 castling = false
 
+[blast-simul-draw:nocheckatomic]
+extinctionSimulValue = draw
+
+[blast-simul-win:nocheckatomic]
+extinctionSimulValue = win
+
 [crush-holes:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 crushTurns = 1
 holeRule = past
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+extinctionSimulValue = draw
 
 [crush-commoner:chess]
 king = -
 commoner = k
 castling = false
 crushTurns = 1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+extinctionSimulValue = draw
 startFen = k7/8/8/8/8/8/4r3/7K b - - 0 1
 
-[crush-custom-royal:chess]
-king = k:KN
-crushTurns = 1
-allowChecks = true
-extinctionValue = loss
-extinctionPieceTypes = k
-
 [crush-any-ext:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 crushTurns = 1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = kq
 extinctionAllPieceTypes = false
+extinctionSimulValue = draw
 
 [crush-no-chart:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 pieceToCharTable = -
 crushTurns = 1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+extinctionSimulValue = draw
 
 [crush-drops:chess]
+king = -
+commoner = k
+castling = false
 crushTurns = 1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+extinctionSimulValue = draw
 pieceDrops = true
 captureType = hand
 pocketSize = 6
-startFen = 8/8/4k3/8/4K3/4P3/8/4Q3[Q] w - - 0 1
-
-[crush-drops-owner:chess]
-crushTurns = 1
-allowChecks = true
-extinctionValue = loss
-extinctionPieceTypes = k
-pieceDrops = true
-captureType = hand
-pocketSize = 6
-captureToHandSide = owner
 startFen = 8/8/4k3/8/4K3/4P3/8/4Q3[Q] w - - 0 1
 
 [crush-push:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 crushTurns = 1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+extinctionSimulValue = draw
 pushingStrength = r:1
 
 [crush-swap:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 crushTurns = 1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+extinctionSimulValue = draw
 adjacentSwapMoveTypes = r
 
 [crush-pull:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 crushTurns = 1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+extinctionSimulValue = draw
 pullingStrength = r:1
 
 [crush-flag:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 crushTurns = 1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+extinctionSimulValue = draw
 flagPieceTypes = p
 flagRegion = d4 e4 d5 e5
 
 [crush-swap-king:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 crushTurns = 1
 crushLimit = 1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+extinctionSimulValue = draw
 adjacentSwapMoveTypes = k
 
 [crush-double-pass:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 crushTurns = 1
 crushLimit = 1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+extinctionSimulValue = draw
 pass = true
 doublePassEndsGame = true
 INI
@@ -512,26 +551,9 @@ UCI
 assert_contains_literal "$out" "info string adjudication reason game_end result cp 0 side_to_move white"
 assert_contains_literal "$out" "bestmove (none)"
 
-# Custom royal kings and multi-type any-extinction variants load and draw on
-# simultaneous collapse extinction.
-out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-custom-royal <<'UCI'
-setoption name Verbosity value 2
-position startpos moves e2e4 e7e5
-isready
-go depth 1
-UCI
-)
-assert_contains_literal "$out" "info string adjudication reason game_end result cp 0 side_to_move white"
-
-out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-custom-royal <<'UCI'
-setoption name Verbosity value 2
-position fen ********/*ppp1pp*/*6*/*3p2*/*3P2*/*6*/*PPP1PP*/******** w - - 0 2
-isready
-go depth 1
-UCI
-)
-assert_contains_literal "$out" "info string adjudication reason game_end result cp 0 side_to_move white"
-
+# Multi-type any-extinction variants draw on simultaneous collapse extinction
+# when extinctionSimulValue = draw, while default (none) preserves mover-first
+# extinction precedence.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-any-ext <<'UCI'
 setoption name Verbosity value 2
 position startpos moves e2e4 e7e5
@@ -540,6 +562,54 @@ go depth 1
 UCI
 )
 assert_contains_literal "$out" "info string adjudication reason game_end result cp 0 side_to_move white"
+
+out=$(run_expect "$ENGINE" "$FSX_TMP_INI" <<EOF
+$(expect_engine_setup)
+ set variant_path [lindex \$argv 1]
+ send "uci\n"
+ expect "uciok"
+ send "setoption name VariantPath value \$variant_path\n"
+ send "setoption name UCI_Variant value crush-simul-default\n"
+ send "position startpos moves e2e4\n"
+ send "go depth 1 searchmoves e7e5\n"
+ expect "score mate -1"
+ expect "bestmove e7e5"
+ send "quit\n"
+ expect eof
+EOF
+)
+assert_contains_literal "$out" "score mate -1"
+
+# extinctionSimulValue also composes with blastOnCapture without altering
+# default nocheckatomic mover-first behavior.
+out=$(run_expect "$ENGINE" "$FSX_TMP_INI" <<EOF
+$(expect_engine_setup)
+ set variant_path [lindex \$argv 1]
+ send "uci\n"
+ expect "uciok"
+ send "setoption name VariantPath value \$variant_path\n"
+ send "setoption name UCI_Variant value nocheckatomic\n"
+ send "position fen 8/8/8/8/3kK3/4r3/8/8 w - - 0 1\n"
+ send "go depth 1 searchmoves e4e3\n"
+ expect "score mate -1"
+ expect "bestmove e4e3"
+ send "setoption name UCI_Variant value blast-simul-draw\n"
+ send "position fen 8/8/8/8/3kK3/4r3/8/8 w - - 0 1\n"
+ send "go depth 1 searchmoves e4e3\n"
+ expect "score cp 0"
+ expect "bestmove e4e3"
+ send "setoption name UCI_Variant value blast-simul-win\n"
+ send "position fen 8/8/8/8/3kK3/4r3/8/8 w - - 0 1\n"
+ send "go depth 1 searchmoves e4e3\n"
+ expect "score mate 1"
+ expect "bestmove e4e3"
+ send "quit\n"
+ expect eof
+EOF
+)
+assert_contains_literal "$out" "score mate -1"
+assert_contains_literal "$out" "score cp 0"
+assert_contains_literal "$out" "score mate 1"
 
 # pieceToCharTable=- used to disagree with the simpleSimulationBase debug check.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-no-chart <<'UCI'
@@ -669,10 +739,9 @@ UCI
 assert_contains_literal "$out" "info string adjudication reason game_end result cp 0 side_to_move white"
 assert_contains_literal "$out" "bestmove (none)"
 
-# Terminal captured royals are not moved into a hand under either capture
-# recipient, so serialization validates and reloads as the same terminal loss.
-for drop_variant in crush-drops crush-drops-owner; do
-  out=$(run_uci "$ENGINE" "$FSX_TMP_INI" "$drop_variant" <<'UCI'
+# Capturing the enemy commoner king in a crazyhouse-style drop variant ends the
+# game by extinction and reloads with the same result.
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-drops <<'UCI'
 setoption name Verbosity value 2
 position fen 8/8/4k3/4R3/8/4K3/8/8[] w - - 0 1 moves e5e6
 d
@@ -680,58 +749,80 @@ isready
 go depth 1
 UCI
 )
-  assert_contains_literal "$out" "Fen: 8/8/4R3/8/8/4K3/8/8[] b - - 0 1"
-  assert_contains_literal "$out" "info string adjudication reason game_end result mate 0 side_to_move black"
-  assert_contains_literal "$out" "bestmove (none)"
+assert_contains_literal "$out" "Fen: 8/8/4R3/8/8/4K3/8/8[K] b - - 0 1"
+assert_contains_literal "$out" "info string adjudication reason game_end result mate 0 side_to_move black"
+assert_contains_literal "$out" "bestmove (none)"
 
-  out=$(run_uci "$ENGINE" "$FSX_TMP_INI" "$drop_variant" <<'UCI'
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-drops <<'UCI'
 setoption name Verbosity value 2
-position fen 8/8/4R3/8/8/4K3/8/8[] b - - 0 1
+position fen 8/8/4R3/8/8/4K3/8/8[K] b - - 0 1
 isready
 go depth 1
 UCI
 )
-  assert_contains_literal "$out" "info string adjudication reason game_end result mate 0 side_to_move black"
-  assert_contains_literal "$out" "bestmove (none)"
-done
+assert_contains_literal "$out" "info string adjudication reason game_end result mate 0 side_to_move black"
+assert_contains_literal "$out" "bestmove (none)"
 
-# Crush variants must be king-extinction-only and avoid incompatible rules.
+# Crush variants must reject (pseudo/anti-)royal pieces and incompatible rules.
 bad_ini=$(mktemp)
 fsx_add_exit_cleanup 'rm -f "${bad_ini}"'
 cat > "${bad_ini}" <<'INI'
-[crush-missing:chess]
+[crush-royal:chess]
 crushTurns = 2
 
-[crush-negative:chess]
-crushTurns = -1
+[crush-royal-allow-checks:chess]
+crushTurns = 1
 allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
 
-[crush-walling:chess]
+[crush-custom-royal:chess]
+king = k:KN
 crushTurns = 1
 allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+
+[crush-negative:chess]
+king = -
+commoner = k
+castlingKingPiece = k
+crushTurns = -1
+extinctionValue = loss
+extinctionPieceTypes = k
+
+[crush-walling:chess]
+king = -
+commoner = k
+castlingKingPiece = k
+crushTurns = 1
 extinctionValue = loss
 extinctionPieceTypes = k
 wallingRule = static
 
 [crush-gravity:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 crushTurns = 1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
 gravity = south
 
 [crush-toroidal:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 crushTurns = 1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
 toroidal = true
 
 [crush-hex:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 crushTurns = 1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
 hexBoard = true
@@ -743,77 +834,33 @@ crushTurns = 1
 pseudoRoyalTypes = q
 startFen = 4q3/8/8/8/8/8/8/4Q3 w - - 0 1
 
-[crush-opp-count:chess]
-crushTurns = 1
-allowChecks = true
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionOpponentPieceCount = 1
-
-[crush-piece-count:chess]
-crushTurns = 1
-allowChecks = true
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionPieceCount = 1
-
-[crush-must-royal:chess]
-crushTurns = 1
-allowChecks = true
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionMustAppear = k
-
-[crush-must-all:chess]
-crushTurns = 1
-allowChecks = true
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionMustAppear = *
-
-[crush-claim:chess]
+[crush-anti:chess]
 king = -
-commoner = k
 castling = false
 crushTurns = 1
-allowChecks = true
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionClaim = true
-startFen = k7/8/8/8/8/8/4r3/7K b - - 0 1
-
-[crush-history:chess]
-crushTurns = 1
-allowChecks = true
-extinctionValue = loss
-extinctionPieceTypes = kq
-extinctionAllPieceTypes = false
-extinctionMustAppear = q
-
-[crush-history-kingless:chess]
-king = -
-commoner = k
-castling = false
-crushTurns = 1
-allowChecks = true
-extinctionValue = loss
-extinctionPieceTypes = q
-extinctionMustAppear = q
-startFen = k7/8/8/8/8/8/8/4Q3 w - - 0 1
+antiRoyalTypes = q
+startFen = 4q3/8/8/8/8/8/8/4Q3 w - - 0 1
 
 [crush-limit-no-turns:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 crushLimit = 2
 
 [crush-limit-negative:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 crushTurns = 1
 crushLimit = -1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
 
 [crush-conflicts:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 crushTurns = 1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
 commitGates = true
@@ -824,8 +871,10 @@ pieceDrops = true
 laserGame = true
 INI
 check_out=$("${ENGINE}" check "${bad_ini}" 2>&1 || true)
-assert_contains_literal "$check_out" "crushTurns requires a king-extinction-only variant"
-assert_contains_literal "$check_out" "Variant 'crush-missing' has invalid configuration. Skipping."
+assert_contains_literal "$check_out" "crushTurns is incompatible with (pseudo/anti-)royal pieces."
+assert_contains_literal "$check_out" "Variant 'crush-royal' has invalid configuration. Skipping."
+assert_contains_literal "$check_out" "Variant 'crush-royal-allow-checks' has invalid configuration. Skipping."
+assert_contains_literal "$check_out" "Variant 'crush-custom-royal' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushTurns - Value must be in range"
 assert_contains_literal "$check_out" "Variant 'crush-negative' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushTurns is incompatible with wallingRule."
@@ -835,26 +884,17 @@ assert_contains_literal "$check_out" "Variant 'crush-gravity' has invalid config
 assert_contains_literal "$check_out" "crushTurns is not supported on wrapped or hexagonal boards."
 assert_contains_literal "$check_out" "Variant 'crush-toroidal' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "Variant 'crush-hex' has invalid configuration. Skipping."
-assert_contains_literal "$check_out" "crushTurns is incompatible with pseudo-royal and anti-royal pieces."
 assert_contains_literal "$check_out" "Variant 'crush-pseudo' has invalid configuration. Skipping."
-assert_contains_literal "$check_out" "Variant 'crush-opp-count' has invalid configuration. Skipping."
-assert_contains_literal "$check_out" "Variant 'crush-piece-count' has invalid configuration. Skipping."
-assert_contains_literal "$check_out" "Variant 'crush-must-royal' has invalid configuration. Skipping."
-assert_contains_literal "$check_out" "Variant 'crush-must-all' has invalid configuration. Skipping."
-assert_contains_literal "$check_out" "crushTurns is incompatible with extinctionClaim."
-assert_contains_literal "$check_out" "Variant 'crush-claim' has invalid configuration. Skipping."
-assert_contains_literal "$check_out" "Variant 'crush-history' has invalid configuration. Skipping."
-assert_contains_literal "$check_out" "crushTurns is incompatible with extinctionMustAppear."
-assert_contains_literal "$check_out" "Variant 'crush-history-kingless' has invalid configuration. Skipping."
+assert_contains_literal "$check_out" "Variant 'crush-anti' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushLimit requires crushTurns > 0."
 assert_contains_literal "$check_out" "Variant 'crush-limit-no-turns' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushLimit must be non-negative."
 assert_contains_literal "$check_out" "Variant 'crush-limit-negative' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushTurns is incompatible with commitGates."
+assert_contains_literal "$check_out" "Variant 'crush-conflicts' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushTurns is incompatible with potions."
 assert_contains_literal "$check_out" "crushTurns is incompatible with petrifyOnCaptureTypes and petrifyBlastPieces."
 assert_contains_literal "$check_out" "crushTurns is incompatible with edgeInsertTypes."
 assert_contains_literal "$check_out" "crushTurns is incompatible with laserGame."
-assert_contains_literal "$check_out" "Variant 'crush-conflicts' has invalid configuration. Skipping."
 
 echo "Crush Chess regression tests passed"

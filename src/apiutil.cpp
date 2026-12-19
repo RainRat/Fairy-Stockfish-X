@@ -509,6 +509,7 @@ std::string variant_info_json(const std::string& name) {
     std::ostringstream extinction; extinction << '{'; b = true;
     field(extinction, b, "value", quote(value_name(v.extinctionValue)));
     field(extinction, b, "valueByColor", color_ints(int(v.extinctionValue[WHITE]), int(v.extinctionValue[BLACK])));
+    field(extinction, b, "simulValue", quote(value_name(v.extinctionSimulValue)));
     field(extinction, b, "claim", boolean(v.extinctionClaim));
     field(extinction, b, "pseudoRoyal", boolean(v.extinctionPseudoRoyal));
     field(extinction, b, "pseudoRoyalTypes", piece_set_json(v.pseudoRoyalTypes));

@@ -218,53 +218,68 @@ openingSelfRemoval = true
 castling = false
 
 [test-crush:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 crushTurns = 1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+extinctionSimulValue = draw
 
 [test-crush-color:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 crushTurns = 1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+extinctionSimulValue = draw
 changingColorTrigger = non-capture
 changingColorPieceTypes = r
 
 [test-crush-limit:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 crushTurns = 1
 crushLimit = 1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+extinctionSimulValue = draw
 
 [test-crush-limit-two:chess]
+king = -
+commoner = k
+castlingKingPiece = k
 crushTurns = 1
 crushLimit = 2
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+extinctionSimulValue = draw
 
 [test-crush-drops:chess]
+king = -
+commoner = k
+castling = false
 crushTurns = 1
-allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+extinctionSimulValue = draw
 pieceDrops = true
 captureType = hand
 pocketSize = 6
 startFen = 8/8/4k3/8/4K3/4P3/8/4Q3[Q] w - - 0 1
 
-[test-crush-drops-owner:chess]
-crushTurns = 1
-allowChecks = true
-extinctionValue = loss
-extinctionPieceTypes = k
-pieceDrops = true
-captureType = hand
-pocketSize = 6
-captureToHandSide = owner
-startFen = 8/8/4k3/8/4K3/4P3/8/4Q3[Q] w - - 0 1
+[test-blast-simul-default:nocheckatomic]
+extinctionAllPieceTypes = false
+
+[test-blast-simul-draw:nocheckatomic]
+extinctionAllPieceTypes = false
+extinctionSimulValue = draw
+
+[test-blast-simul-win:nocheckatomic]
+extinctionAllPieceTypes = false
+extinctionSimulValue = win
 )ini");
     variants.parse_istream<false>(ss);
 }
@@ -1448,28 +1463,56 @@ static void test_crush_review_regressions() {
                "8/8/4k3/8/8/8/1K6/8 w - - 0 2", false, &secondState, nullptr);
     assert(first.key() != second.key());
 
-    // A terminal captured royal is never transferred to a hand; both the
-    // default mover and owner recipient configurations serialize cleanly and
-    // undo restores the root without touching hand counts.
-    for (const char* name : {"test-crush-drops", "test-crush-drops-owner"})
+    // Capturing the enemy commoner king in a drop variant ends the game by
+    // extinction, transfers the captured commoner to hand, and undoes cleanly.
     {
         Position pos;
         StateInfo root{}, next{};
         const std::string rootFen = "8/8/4k3/4R3/8/4K3/8/8[] w - - 0 1";
-        pos.set(variants.get(name), rootFen, false, &root, nullptr);
+        pos.set(variants.get("test-crush-drops"), rootFen, false, &root, nullptr);
         const Key rootKey = pos.key();
         const Move m = make<NORMAL>(SQ_E5, SQ_E6);
         assert(pos.legal(m));
         pos.do_move(m, next);
-        assert(pos.fen() == "8/8/4R3/8/8/4K3/8/8[] b - - 0 1");
-        assert(pos.count_in_hand(WHITE, KING) == 0);
-        assert(pos.count_in_hand(BLACK, KING) == 0);
+        assert(pos.fen() == "8/8/4R3/8/8/4K3/8/8[K] b - - 0 1");
+        assert(pos.count_in_hand(WHITE, COMMONER) == 1);
+        assert(pos.count_in_hand(BLACK, COMMONER) == 0);
         assert(pos.is_immediate_game_end());
         pos.undo_move(m);
         assert(pos.fen() == rootFen);
         assert(pos.key() == rootKey);
-        assert(pos.count_in_hand(WHITE, KING) == 0);
-        assert(pos.count_in_hand(BLACK, KING) == 0);
+        assert(pos.count_in_hand(WHITE, COMMONER) == 0);
+        assert(pos.count_in_hand(BLACK, COMMONER) == 0);
+    }
+
+    // extinctionSimulValue governs both immediate adjudication and blast SEE
+    // when both sides go extinct simultaneously.
+    {
+        const std::string blastFen = "8/8/8/8/3kK3/4r3/8/8 w - - 0 1";
+        const Move blastMove = make<NORMAL>(SQ_E4, SQ_E3);
+        Position pos;
+        StateInfo root{}, next{};
+        Value res = VALUE_NONE;
+
+        pos.set(variants.get("nocheckatomic"), blastFen, false, &root, nullptr);
+        pos.do_move(blastMove, next);
+        assert(pos.is_immediate_game_end(res) && res == mate_in(0));
+
+        pos.set(variants.get("test-blast-simul-default"), blastFen, false, &root, nullptr);
+        assert(!pos.see_ge(blastMove, VALUE_ZERO));
+        pos.do_move(blastMove, next);
+        assert(pos.is_immediate_game_end(res) && res == mate_in(0));
+
+        pos.set(variants.get("test-blast-simul-draw"), blastFen, false, &root, nullptr);
+        assert(pos.see_ge(blastMove, VALUE_ZERO));
+        assert(!pos.see_ge(blastMove, Value(1)));
+        pos.do_move(blastMove, next);
+        assert(pos.is_immediate_game_end(res) && res == VALUE_DRAW);
+
+        pos.set(variants.get("test-blast-simul-win"), blastFen, false, &root, nullptr);
+        assert(pos.see_ge(blastMove, Value(1)));
+        pos.do_move(blastMove, next);
+        assert(pos.is_immediate_game_end(res) && res == mated_in(0));
     }
 }
 

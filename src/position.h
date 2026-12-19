@@ -924,6 +924,7 @@ public:
   Value checkmate_value(int ply = 0) const;
   Value extinction_value(int ply = 0) const;
   Value extinction_value(Color c, int ply = 0) const;
+  Value extinction_simul_value() const;
   bool extinction_claim() const;
   PieceSet extinction_piece_types() const;
   PieceSet extinction_piece_types(Color c) const;
@@ -1252,15 +1253,8 @@ private:
   Square auto_move_piece_square(Color us) const;
   Move forced_auto_move_for(Color us) const;
   bool sole_pseudo_royal_mated() const;
-  bool is_direct_royal_piece(Piece piece) const;
-  bool is_direct_royal_capture(const ReversiblePieceOnSquare& victim) const;
   bool valid_en_passant_square(Square epSquare, Color stm) const;
-  bool was_crushed(Color c, PieceType pt) const;
   bool extinction_met(Color c, Color claimSide) const;
-  bool flag_game_end(Value& result, int ply, Color stm) const;
-  bool castling_win_game_end(Value& result, int ply, Color stm) const;
-  bool points_game_end(Value& result, int ply, Color stm) const;
-  bool connection_game_end(Value& result, int ply, Color stm) const;
   bool lion_capture_legal(Move m, const detail::TwoLegPath& twoLegInfo, bool isCapture) const;
   Bitboard attackers_to_base(Square s, Bitboard occupied, Color c, Bitboard janggiCannons) const;
   Bitboard attackers_to_base(Square s, Bitboard occupied, Color c, Bitboard janggiCannons,
@@ -3445,6 +3439,11 @@ inline Value Position::extinction_value(int ply) const {
 inline Value Position::extinction_value(Color c, int ply) const {
   assert(var != nullptr);
   return convert_mate_value(var->extinctionValue.get(c), ply);
+}
+
+inline Value Position::extinction_simul_value() const {
+  assert(var != nullptr);
+  return var->extinctionSimulValue;
 }
 
 inline bool Position::extinction_claim() const {

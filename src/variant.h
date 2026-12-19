@@ -533,6 +533,7 @@ struct Variant {
   bool shatarMateRule = false;
   bool bikjangRule = false;
   ColorSetting<Value> extinctionValue = ColorSetting<Value>(VALUE_NONE);
+  Value extinctionSimulValue = VALUE_NONE;
   bool extinctionClaim = false;
   // Deprecated legacy switch kept for compatibility with existing configs.
   bool extinctionPseudoRoyal = false;
