@@ -82,6 +82,20 @@ extinctionSimulValue = draw
 [blast-simul-win:nocheckatomic]
 extinctionSimulValue = win
 
+[blast-simul-win-any:nocheckatomic]
+extinctionAllPieceTypes = false
+extinctionSimulValue = win
+
+[crush-pass-empty:chess]
+king = -
+castling = false
+crushTurns = 1
+pass = true
+maxRank = 4
+maxFile = 4
+pieceToCharTable = -
+startFen = 4/1r2/2R1/4 w - - 0 1
+
 [crush-holes:chess]
 king = -
 commoner = k
@@ -611,6 +625,46 @@ assert_contains_literal "$out" "score mate -1"
 assert_contains_literal "$out" "score cp 0"
 assert_contains_literal "$out" "score mate 1"
 
+# Qsearch must not SEE-prune a simultaneous-extinction blast win under either
+# extinctionAllPieceTypes = true (default) or false.
+for blast_var in blast-simul-win blast-simul-win-any; do
+  out=$(run_expect "$ENGINE" "$FSX_TMP_INI" <<EOF
+$(expect_engine_setup)
+ set variant_path [lindex \$argv 1]
+ send "uci\n"
+ expect "uciok"
+ send "setoption name VariantPath value \$variant_path\n"
+ send "setoption name UCI_Variant value ${blast_var}\n"
+ send "position fen r6r/8/8/8/2k1K3/8/2N1N3/3r4 b - - 0 1\n"
+ send "go depth 1 searchmoves d1d3\n"
+ expect "score mate -1"
+ expect "bestmove d1d3"
+ send "quit\n"
+ expect eof
+EOF
+)
+  assert_contains_literal "$out" "score mate -1"
+done
+
+# Pass generation after the final collapse walls off every square must not crash
+# when no piece or playable anchor square remains; passing still works when a
+# side has no pieces but playable squares remain.
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-pass-empty <<'UCI'
+position startpos moves c2b2 b3c3 b2c2 c3b3
+d
+legal
+UCI
+)
+assert_contains_literal "$out" "Fen: ****/****/****/**** w - - 0 3"
+assert_contains_literal "$out" "No legal moves."
+
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-pass-empty <<'UCI'
+position fen 4/1r2/4/4 w - - 0 1
+legal
+UCI
+)
+assert_contains_literal "$out" "0000"
+
 # pieceToCharTable=- used to disagree with the simpleSimulationBase debug check.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-no-chart <<'UCI'
 position fen 8/8/8/4k3/4K3/8/1P6/8 w - - 0 1
@@ -776,6 +830,10 @@ allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
 
+[crush-royal-nocheck:chess]
+checking = false
+crushTurns = 1
+
 [crush-custom-royal:chess]
 king = k:KN
 crushTurns = 1
@@ -863,6 +921,9 @@ castlingKingPiece = k
 crushTurns = 1
 extinctionValue = loss
 extinctionPieceTypes = k
+surroundClaimRegion = e4
+surroundClaimPiece = b
+surroundClaimExtraTurn = true
 commitGates = true
 potions = true
 petrifyOnCaptureTypes = r
@@ -874,6 +935,7 @@ check_out=$("${ENGINE}" check "${bad_ini}" 2>&1 || true)
 assert_contains_literal "$check_out" "crushTurns is incompatible with (pseudo/anti-)royal pieces."
 assert_contains_literal "$check_out" "Variant 'crush-royal' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "Variant 'crush-royal-allow-checks' has invalid configuration. Skipping."
+assert_contains_literal "$check_out" "Variant 'crush-royal-nocheck' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "Variant 'crush-custom-royal' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushTurns - Value must be in range"
 assert_contains_literal "$check_out" "Variant 'crush-negative' has invalid configuration. Skipping."
@@ -890,6 +952,7 @@ assert_contains_literal "$check_out" "crushLimit requires crushTurns > 0."
 assert_contains_literal "$check_out" "Variant 'crush-limit-no-turns' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushLimit must be non-negative."
 assert_contains_literal "$check_out" "Variant 'crush-limit-negative' has invalid configuration. Skipping."
+assert_contains_literal "$check_out" "crushTurns is incompatible with surroundClaimExtraTurn."
 assert_contains_literal "$check_out" "crushTurns is incompatible with commitGates."
 assert_contains_literal "$check_out" "Variant 'crush-conflicts' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushTurns is incompatible with potions."

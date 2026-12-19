@@ -281,6 +281,9 @@ extinctionSimulValue = draw
 extinctionAllPieceTypes = false
 extinctionSimulValue = win
 
+[test-blast-simul-win-default-all:nocheckatomic]
+extinctionSimulValue = win
+
 [test-surround-ep:chess]
 surroundCaptureOpposite = true
 )ini");
@@ -1516,6 +1519,19 @@ static void test_crush_review_regressions() {
         assert(pos.see_ge(blastMove, Value(1)));
         pos.do_move(blastMove, next);
         assert(pos.is_immediate_game_end(res) && res == mated_in(0));
+
+        // Default extinctionAllPieceTypes=true with a single extinction type
+        // honors extinctionSimulValue in SEE when the last copies are blasted,
+        // and does not falsely trigger extinction when an extra copy survives.
+        pos.set(variants.get("test-blast-simul-win-default-all"), blastFen, false, &root, nullptr);
+        assert(pos.see_pruning_unreliable(blastMove, false));
+        assert(pos.see_ge(blastMove, Value(1)));
+        pos.do_move(blastMove, next);
+        assert(pos.is_immediate_game_end(res) && res == mated_in(0));
+
+        pos.set(variants.get("test-blast-simul-win-default-all"),
+                "7k/8/8/8/3kK3/4r3/8/8 w - - 0 1", false, &root, nullptr);
+        assert(!pos.see_ge(blastMove, VALUE_ZERO));
     }
 
     // Any post-move effect that removes the only en passant attacker (here a

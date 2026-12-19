@@ -10915,8 +10915,6 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
                   st->forcedJumpHasFollowup = fp != NO_PIECE
                       && compute_forced_jump_followup(st->forcedJumpSquare, st->forcedJumpStep);
               }
-              if (st->pendingClaimPass && !(~pieces() & board_bb()))
-                  st->pendingClaimPass = false;
               updatePawnCheckZone();
               set_check_info(st);
               st->nnueRefreshNeeded = true;
@@ -11781,19 +11779,27 @@ Value Position::blast_see(Move m) const {
   }
 
   // Sum up blast piece values
+  const Bitboard blastCopy = blast;
   bool extinctsUs = false;
   bool extinctsThem = false;
   while (blast)
   {
       Piece bpc = piece_on(pop_lsb(blast));
-      if (!extinction_all_piece_types(color_of(bpc)) && (extinction_piece_types(color_of(bpc)) & type_of(bpc)))
+      const Color bc = color_of(bpc);
+      const PieceType bpt = type_of(bpc);
+      const PieceSet extTypes = extinction_piece_types(bc);
+      if (   (extTypes & bpt)
+          && (   !extinction_all_piece_types(bc)
+              || (   var->extinctionSimulValue != VALUE_NONE
+                  && extTypes == piece_set(bpt)
+                  && count_with_hand(bc, bpt) - popcount(blastCopy & pieces(bc, bpt)) <= extinction_piece_count(bc))))
       {
-          if (color_of(bpc) == us)
+          if (bc == us)
               extinctsUs = true;
           else
               extinctsThem = true;
       }
-      result += color_of(bpc) == us ? -CapturePieceValue[MG][bpc] : CapturePieceValue[MG][bpc];
+      result += bc == us ? -CapturePieceValue[MG][bpc] : CapturePieceValue[MG][bpc];
   }
 
   // Evaluate extinctions
@@ -13621,6 +13627,8 @@ bool Position::see_pruning_unreliable() const {
                       || var->freezePieceTypes
                       || var->trapRegion
                       || var->crushTurns > 0
+                      || (var->extinctionSimulValue != VALUE_NONE
+                          && (var->blastOnCapture || var->blastOnMove || var->blastOnSelfDestruct))
                       || extinction_value(WHITE) != VALUE_NONE
                       || extinction_value(BLACK) != VALUE_NONE
                       || flag_region(WHITE) || flag_region(BLACK)

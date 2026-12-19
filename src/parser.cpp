@@ -2679,8 +2679,7 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
 
     const bool wrapsTopology = v->cylindrical || v->toroidal;
     v->rebuild_piece_symbol_maps();
-    const bool hasRoyalKing = v->checking != CheckingRule::FORBIDDEN
-                           && royal_piece_slot(v) != NO_PIECE_TYPE;
+    const bool hasRoyalKing = royal_piece_slot(v) != NO_PIECE_TYPE;
 
     // pieces
     if (DoCheck)
@@ -3490,6 +3489,12 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
         {
             if (DoCheck)
                 std::cerr << "crushTurns is incompatible with wallingRule." << std::endl;
+            valid = false;
+        }
+        if (v->surroundClaimExtraTurn)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with surroundClaimExtraTurn." << std::endl;
             valid = false;
         }
         if (v->commitGates)
