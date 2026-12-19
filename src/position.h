@@ -395,10 +395,17 @@ struct StateInfoDerived {
 };
 
 struct MoveUndoInfo {
+  static constexpr int MAX_CRUSH_PIECES = 2 * (FILE_NB + RANK_NB);
   Bitboard   bycatchSquares = Bitboard(0);
   Bitboard   trapRemoved = Bitboard(0);
   Bitboard   libertySelfRemoved = Bitboard(0);
   PackedReversiblePiece bycatchPieces[SQUARE_NB];
+  // Pieces removed by crushTurns are restored before all other move effects
+  // on undo, so they use dedicated LIFO storage rather than bycatchPieces.
+  Square     crushedPieceSquares[MAX_CRUSH_PIECES] = {};
+  PackedReversiblePiece crushedPieceStates[MAX_CRUSH_PIECES];
+  uint8_t    crushedPieceOrientations[MAX_CRUSH_PIECES] = {};
+  int        crushedCount = 0;
   Bitboard   blastPromotedSquares = Bitboard(0);
   Bitboard   laserTransformedSquares = Bitboard(0);
   ReversiblePieceOnSquare captured;
@@ -435,6 +442,7 @@ struct MoveUndoInfo {
 
   void clear() {
     bycatchSquares = Bitboard(0);
+    crushedCount = 0;
     trapRemoved = Bitboard(0);
     libertySelfRemoved = Bitboard(0);
     for (auto& saved : bycatchPieces)
@@ -473,6 +481,7 @@ struct MoveUndoInfo {
 #ifndef NDEBUG
   bool empty() const {
     return bycatchSquares == Bitboard(0)
+        && crushedCount == 0
         && trapRemoved == Bitboard(0)
         && libertySelfRemoved == Bitboard(0)
         && blastPromotedSquares == Bitboard(0)
@@ -700,6 +709,11 @@ public:
   Bitboard blast_squares(Square to) const;
   int remove_connect_n() const;
   bool remove_connect_n_by_type() const;
+  int crush_turns() const;
+  int crush_limit() const;
+  bool crush_enabled() const;
+  bool crush_active() const;
+  bool crush_due_next() const;
   PieceSet mutually_immune_types() const;
   bool surround_capture_opposite() const;
   bool surround_capture_intervene() const;
@@ -910,6 +924,7 @@ public:
   Value checkmate_value(int ply = 0) const;
   Value extinction_value(int ply = 0) const;
   Value extinction_value(Color c, int ply = 0) const;
+  Value extinction_simul_value() const;
   bool extinction_claim() const;
   PieceSet extinction_piece_types() const;
   PieceSet extinction_piece_types(Color c) const;
@@ -1238,6 +1253,8 @@ private:
   Square auto_move_piece_square(Color us) const;
   Move forced_auto_move_for(Color us) const;
   bool sole_pseudo_royal_mated() const;
+  void revalidate_ep_squares(Key& k, Color stm, Square to, Piece pc);
+  bool extinction_met(Color c, Color claimSide) const;
   bool lion_capture_legal(Move m, const detail::TwoLegPath& twoLegInfo, bool isCapture) const;
   Bitboard attackers_to_base(Square s, Bitboard occupied, Color c, Bitboard janggiCannons) const;
   Bitboard attackers_to_base(Square s, Bitboard occupied, Color c, Bitboard janggiCannons,
@@ -1280,6 +1297,8 @@ private:
           st->pieceStateKey ^= piece_state_key(s);
   }
   void apply_gravity(Key& k);
+  Bitboard crush_ring_mask(int depth) const;
+  bool apply_crush(Key& k);
   template<bool Do>
   void do_castling(Color us, Square from, Square& to, Square& rfrom, Square& rto);
   static Bitboard dynamic_slider_bb(const std::map<Direction,int>& directions,
@@ -1794,6 +1813,40 @@ inline int Position::remove_connect_n() const {
 inline bool Position::remove_connect_n_by_type() const {
   assert(var != nullptr);
   return var->removeConnectNByType;
+}
+
+inline int Position::crush_turns() const {
+  assert(var != nullptr);
+  return var->crushTurns;
+}
+
+inline int Position::crush_limit() const {
+  assert(var != nullptr);
+  return var->crushLimit;
+}
+
+inline bool Position::crush_enabled() const {
+  return crush_turns() > 0;
+}
+
+inline bool Position::crush_active() const {
+  const int turns = crush_turns();
+  if (turns <= 0)
+      return false;
+  const int limit = crush_limit();
+  return limit <= 0 || gamePly / (2 * turns) < limit;
+}
+
+inline bool Position::crush_due_next() const {
+  const int turns = crush_turns();
+  if (turns <= 0)
+      return false;
+  const int period = 2 * turns;
+  const int nextPly = gamePly + 1;
+  if (nextPly % period != 0)
+      return false;
+  const int limit = crush_limit();
+  return limit <= 0 || nextPly / period <= limit;
 }
 
 inline PieceSet Position::mutually_immune_types() const {
@@ -3386,6 +3439,11 @@ inline Value Position::extinction_value(int ply) const {
 inline Value Position::extinction_value(Color c, int ply) const {
   assert(var != nullptr);
   return convert_mate_value(var->extinctionValue.get(c), ply);
+}
+
+inline Value Position::extinction_simul_value() const {
+  assert(var != nullptr);
+  return var->extinctionSimulValue;
 }
 
 inline bool Position::extinction_claim() const {

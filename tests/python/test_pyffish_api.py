@@ -333,6 +333,29 @@ class TestBindings(unittest.TestCase):
         )
         self.assertEqual(res, sf.VALUE_NONE)
 
+    def test_crush_terminal_capture_transfer(self):
+        sf.load_variant_config(
+            "[api-crush-transfer:chess]\n"
+            "king = -\n"
+            "commoner = k\n"
+            "castling = false\n"
+            "crushTurns = 1\n"
+            "extinctionValue = loss\n"
+            "extinctionPieceTypes = k\n"
+            "extinctionSimulValue = draw\n"
+            "pieceDrops = true\n"
+            "captureType = hand\n"
+            "pocketSize = 6\n"
+            "startFen = 8/8/4k3/8/4K3/4P3/8/4Q3[Q] w - - 0 1\n"
+        )
+        root = "8/8/4k3/4R3/8/4K3/8/8[] w - - 0 1"
+        expected = "8/8/4R3/8/8/4K3/8/8[K] b - - 0 1"
+        self.assertEqual(sf.get_fen("api-crush-transfer", root, ["e5e6"]), expected)
+        self.assertEqual(sf.validate_fen(expected, "api-crush-transfer", False), sf.FEN_OK)
+        self.assertEqual(sf.game_result("api-crush-transfer", root, ["e5e6"]), -sf.VALUE_MATE)
+        self.assertEqual(sf.game_result("api-crush-transfer", expected, []), -sf.VALUE_MATE)
+        self.assertEqual(sf.legal_moves("api-crush-transfer", expected, []), [])
+
     def test_game_result_does_not_infer_draw_without_royals(self):
         sf.load_variant_config(
             "[api-no-royal-result:chess]\n"
@@ -762,6 +785,22 @@ class TestPublicAPI(unittest.TestCase):
                          {"custom1": {"pairs": "N>E,N>W,S>E,S>W",
                                       "firstRange": 0, "secondRange": 0}})
         self.assertEqual(json.loads(sf.variant_info("chess"))["movement"]["hookMoves"], {})
+
+        sf.load_variant_config(
+            "[variantinfocrush:chess]\n"
+            "king = -\n"
+            "commoner = k\n"
+            "castlingKingPiece = k\n"
+            "crushTurns = 2\n"
+            "crushLimit = 3\n"
+            "extinctionValue = loss\n"
+            "extinctionPieceTypes = k\n"
+            "extinctionSimulValue = draw\n"
+        )
+        crush = json.loads(sf.variant_info("variantinfocrush"))
+        self.assertEqual(crush["movement"]["crushTurns"], 2)
+        self.assertEqual(crush["movement"]["crushLimit"], 3)
+        self.assertEqual(crush["extinction"]["simulValue"], "draw")
 
         with self.assertRaisesRegex(ValueError, "Unknown variant"):
             sf.variant_info("does-not-exist")

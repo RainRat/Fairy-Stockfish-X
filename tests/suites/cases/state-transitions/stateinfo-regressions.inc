@@ -216,6 +216,76 @@ customPiece1 = l:0
 twoStepMoves = l:*
 openingSelfRemoval = true
 castling = false
+
+[test-crush:chess]
+king = -
+commoner = k
+castlingKingPiece = k
+crushTurns = 1
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-crush-color:chess]
+king = -
+commoner = k
+castlingKingPiece = k
+crushTurns = 1
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+changingColorTrigger = non-capture
+changingColorPieceTypes = r
+
+[test-crush-limit:chess]
+king = -
+commoner = k
+castlingKingPiece = k
+crushTurns = 1
+crushLimit = 1
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-crush-limit-two:chess]
+king = -
+commoner = k
+castlingKingPiece = k
+crushTurns = 1
+crushLimit = 2
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-crush-drops:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+pieceDrops = true
+captureType = hand
+pocketSize = 6
+startFen = 8/8/4k3/8/4K3/4P3/8/4Q3[Q] w - - 0 1
+
+[test-blast-simul-default:nocheckatomic]
+extinctionAllPieceTypes = false
+
+[test-blast-simul-draw:nocheckatomic]
+extinctionAllPieceTypes = false
+extinctionSimulValue = draw
+
+[test-blast-simul-win:nocheckatomic]
+extinctionAllPieceTypes = false
+extinctionSimulValue = win
+
+[test-blast-simul-win-default-all:nocheckatomic]
+extinctionSimulValue = win
+
+[test-surround-ep:chess]
+surroundCaptureOpposite = true
 )ini");
     variants.parse_istream<false>(ss);
 }
@@ -1229,6 +1299,259 @@ static void test_two_step_vs_jump() {
     assert(!pos.legal(m_two_step)); // two-step blocked by friendly e3!
 }
 
+static void test_crush_state_and_undo() {
+    StateInfo root{};
+    Position pos;
+    pos.set(variants.get("test-crush"), "8/8/8/4k3/4K3/8/1P6/8 w - - 0 1",
+            false, &root, nullptr);
+    const Key rootKey = pos.key();
+    const std::string rootFen = pos.fen();
+
+    const Move m1 = make<NORMAL>(SQ_E4, SQ_D4);
+    const Move m2 = make<NORMAL>(SQ_E5, SQ_D5);
+    const Move m3 = make<NORMAL>(SQ_D4, SQ_E4);
+    const Move m4 = make<NORMAL>(SQ_D5, SQ_E5);
+    StateInfo s1{}, s2{}, s3{}, s4{};
+    assert(pos.legal(m1));
+    pos.do_move(m1, s1);
+    assert(pos.wall_squares() == Bitboard(0));
+    assert(pos.piece_on(SQ_B2) == make_piece(WHITE, PAWN));
+
+    assert(pos.legal(m2));
+    pos.do_move(m2, s2);
+    assert(pos.wall_squares() & square_bb(SQ_A1));
+    assert(pos.wall_squares() & square_bb(SQ_H8));
+    assert(!(pos.wall_squares() & square_bb(SQ_B2)));
+    assert(pos.piece_on(SQ_B2) == make_piece(WHITE, PAWN));
+    const std::string afterFirstCrush = pos.fen();
+
+    StateInfo reloadedState{};
+    Position reloaded;
+    reloaded.set(variants.get("test-crush"), afterFirstCrush, false, &reloadedState, nullptr);
+    assert(reloaded.fen() == afterFirstCrush);
+    assert(reloaded.key() == pos.key());
+    assert(reloaded.wall_squares() == pos.wall_squares());
+    assert(reloaded.piece_on(SQ_B2) == make_piece(WHITE, PAWN));
+
+    assert(pos.legal(m3));
+    pos.do_move(m3, s3);
+    assert(!(pos.wall_squares() & square_bb(SQ_B2)));
+    assert(pos.legal(m4));
+    pos.do_move(m4, s4);
+    assert(pos.wall_squares() & square_bb(SQ_B2));
+    assert(pos.piece_on(SQ_B2) == NO_PIECE);
+    assert(pos.wall_squares() & square_bb(SQ_G2));
+    assert(!(pos.wall_squares() & square_bb(SQ_E4)));
+
+    pos.undo_move(m4);
+    pos.undo_move(m3);
+    assert(pos.fen() == afterFirstCrush);
+    assert(pos.wall_squares() == reloaded.wall_squares());
+    assert(pos.key() == reloaded.key());
+    pos.undo_move(m2);
+    pos.undo_move(m1);
+    assert(pos.fen() == rootFen);
+    assert(pos.key() == rootKey);
+    assert(pos.wall_squares() == Bitboard(0));
+    assert(pos.piece_on(SQ_B2) == make_piece(WHITE, PAWN));
+
+    Position castlingPos;
+    StateInfo castleRoot{}, castleNext{}, castleReply{};
+    castlingPos.set(variants.get("test-crush"),
+                    "r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1",
+                    false, &castleRoot, nullptr);
+    const Move whitePawn = make<NORMAL>(SQ_E2, SQ_E4);
+    const Move blackPawn = make<NORMAL>(SQ_E7, SQ_E5);
+    assert(castlingPos.can_castle(ANY_CASTLING));
+    assert(castlingPos.legal(whitePawn));
+    castlingPos.do_move(whitePawn, castleNext);
+    assert(castlingPos.can_castle(ANY_CASTLING));
+    assert(castlingPos.legal(blackPawn));
+    castlingPos.do_move(blackPawn, castleReply);
+    assert(!castlingPos.can_castle(ANY_CASTLING));
+    assert(castlingPos.piece_on(SQ_E1) == NO_PIECE);
+    assert(castlingPos.piece_on(SQ_A1) == NO_PIECE);
+    castlingPos.undo_move(blackPawn);
+    assert(castlingPos.can_castle(ANY_CASTLING));
+    castlingPos.undo_move(whitePawn);
+    assert(castlingPos.can_castle(ANY_CASTLING));
+
+    Position colorPos;
+    StateInfo colorRoot{}, colorNext{};
+    colorPos.set(variants.get("test-crush-color"),
+                 "8/8/4k3/8/3K4/8/4r3/8 b - - 0 1", false, &colorRoot, nullptr);
+    const Key colorKey = colorPos.key();
+    const std::string colorFen = colorPos.fen();
+    const Move colorMove = make<NORMAL>(SQ_E2, SQ_E1);
+    assert(colorPos.legal(colorMove));
+    colorPos.do_move(colorMove, colorNext);
+    assert(colorPos.wall_squares() & square_bb(SQ_E1));
+    assert(colorPos.piece_on(SQ_E1) == NO_PIECE);
+    assert(colorPos.piece_on(SQ_E2) == NO_PIECE);
+    colorPos.undo_move(colorMove);
+    assert(colorPos.fen() == colorFen);
+    assert(colorPos.key() == colorKey);
+    assert(colorPos.piece_on(SQ_E2) == make_piece(BLACK, ROOK));
+}
+
+static void test_crush_limit_boundary() {
+    Position pos;
+    StateInfo root{}, s1{}, s2{};
+    pos.set(variants.get("test-crush-limit"), "8/8/8/4k3/4K3/8/1P6/8 w - - 0 1",
+            false, &root, nullptr);
+    const Key rootKey = pos.key();
+    const std::string rootFen = pos.fen();
+
+    const Move m1 = make<NORMAL>(SQ_E4, SQ_D4);
+    const Move m2 = make<NORMAL>(SQ_E5, SQ_D5);
+    assert(pos.legal(m1));
+    pos.do_move(m1, s1);
+    const Key beforeLimitKey = pos.key();
+    const std::string beforeLimitFen = pos.fen();
+
+    Position reloadBefore;
+    StateInfo reloadBeforeState{};
+    reloadBefore.set(variants.get("test-crush-limit"), beforeLimitFen, false, &reloadBeforeState, nullptr);
+    assert(reloadBefore.fen() == beforeLimitFen);
+    assert(reloadBefore.key() == beforeLimitKey);
+
+    assert(pos.legal(m2));
+    pos.do_move(m2, s2);
+    const Key afterLimitKey = pos.key();
+    const std::string afterLimitFen = pos.fen();
+    assert(pos.wall_squares() & square_bb(SQ_A1));
+    assert(!(pos.wall_squares() & square_bb(SQ_B2)));
+
+    Position reloadAfter;
+    StateInfo reloadAfterState{};
+    reloadAfter.set(variants.get("test-crush-limit"), afterLimitFen, false, &reloadAfterState, nullptr);
+    assert(reloadAfter.fen() == afterLimitFen);
+    assert(reloadAfter.key() == afterLimitKey);
+
+    pos.undo_move(m2);
+    assert(pos.fen() == beforeLimitFen);
+    assert(pos.key() == beforeLimitKey);
+    StateInfo s2Again{};
+    pos.do_move(m2, s2Again);
+    assert(pos.fen() == afterLimitFen);
+    assert(pos.key() == afterLimitKey);
+
+    const Move cycle[] = {
+        make<NORMAL>(SQ_D4, SQ_E4), make<NORMAL>(SQ_D5, SQ_E5),
+        make<NORMAL>(SQ_E4, SQ_D4), make<NORMAL>(SQ_E5, SQ_D5)
+    };
+    StateInfo cycleStates[4];
+    for (int i = 0; i < 4; ++i)
+    {
+        assert(pos.legal(cycle[i]));
+        pos.do_move(cycle[i], cycleStates[i]);
+    }
+    assert(pos.key() == afterLimitKey);
+    assert(pos.state()->repetition != 0);
+    pos.undo_move(cycle[3]);
+    pos.undo_move(cycle[2]);
+    pos.undo_move(cycle[1]);
+    pos.undo_move(cycle[0]);
+    pos.undo_move(m2);
+    pos.undo_move(m1);
+    assert(pos.fen() == rootFen);
+    assert(pos.key() == rootKey);
+}
+
+static void test_crush_review_regressions() {
+    // Finite crushLimit mixes the absolute ply, so positions with different
+    // remaining collapse counts cannot share a same-phase key.
+    Position first, second;
+    StateInfo firstState{}, secondState{};
+    first.set(variants.get("test-crush-limit-two"),
+              "8/8/4k3/8/8/8/1K6/8 w - - 0 1", false, &firstState, nullptr);
+    second.set(variants.get("test-crush-limit-two"),
+               "8/8/4k3/8/8/8/1K6/8 w - - 0 2", false, &secondState, nullptr);
+    assert(first.key() != second.key());
+
+    // Capturing the enemy commoner king in a drop variant ends the game by
+    // extinction, transfers the captured commoner to hand, and undoes cleanly.
+    {
+        Position pos;
+        StateInfo root{}, next{};
+        const std::string rootFen = "8/8/4k3/4R3/8/4K3/8/8[] w - - 0 1";
+        pos.set(variants.get("test-crush-drops"), rootFen, false, &root, nullptr);
+        const Key rootKey = pos.key();
+        const Move m = make<NORMAL>(SQ_E5, SQ_E6);
+        assert(pos.legal(m));
+        pos.do_move(m, next);
+        assert(pos.fen() == "8/8/4R3/8/8/4K3/8/8[K] b - - 0 1");
+        assert(pos.count_in_hand(WHITE, COMMONER) == 1);
+        assert(pos.count_in_hand(BLACK, COMMONER) == 0);
+        assert(pos.is_immediate_game_end());
+        pos.undo_move(m);
+        assert(pos.fen() == rootFen);
+        assert(pos.key() == rootKey);
+        assert(pos.count_in_hand(WHITE, COMMONER) == 0);
+        assert(pos.count_in_hand(BLACK, COMMONER) == 0);
+    }
+
+    // extinctionSimulValue governs both immediate adjudication and blast SEE
+    // when both sides go extinct simultaneously.
+    {
+        const std::string blastFen = "8/8/8/8/3kK3/4r3/8/8 w - - 0 1";
+        const Move blastMove = make<NORMAL>(SQ_E4, SQ_E3);
+        Position pos;
+        StateInfo root{}, next{};
+        Value res = VALUE_NONE;
+
+        pos.set(variants.get("nocheckatomic"), blastFen, false, &root, nullptr);
+        pos.do_move(blastMove, next);
+        assert(pos.is_immediate_game_end(res) && res == mate_in(0));
+
+        pos.set(variants.get("test-blast-simul-default"), blastFen, false, &root, nullptr);
+        assert(!pos.see_ge(blastMove, VALUE_ZERO));
+        pos.do_move(blastMove, next);
+        assert(pos.is_immediate_game_end(res) && res == mate_in(0));
+
+        pos.set(variants.get("test-blast-simul-draw"), blastFen, false, &root, nullptr);
+        assert(pos.see_ge(blastMove, VALUE_ZERO));
+        assert(!pos.see_ge(blastMove, Value(1)));
+        pos.do_move(blastMove, next);
+        assert(pos.is_immediate_game_end(res) && res == VALUE_DRAW);
+
+        pos.set(variants.get("test-blast-simul-win"), blastFen, false, &root, nullptr);
+        assert(pos.see_ge(blastMove, Value(1)));
+        pos.do_move(blastMove, next);
+        assert(pos.is_immediate_game_end(res) && res == mated_in(0));
+
+        // Default extinctionAllPieceTypes=true with a single extinction type
+        // honors extinctionSimulValue in SEE when the last copies are blasted,
+        // and does not falsely trigger extinction when an extra copy survives.
+        pos.set(variants.get("test-blast-simul-win-default-all"), blastFen, false, &root, nullptr);
+        assert(pos.see_pruning_unreliable(blastMove, false));
+        assert(pos.see_ge(blastMove, Value(1)));
+        pos.do_move(blastMove, next);
+        assert(pos.is_immediate_game_end(res) && res == mated_in(0));
+
+        pos.set(variants.get("test-blast-simul-win-default-all"),
+                "7k/8/8/8/3kK3/4r3/8/8 w - - 0 1", false, &root, nullptr);
+        assert(!pos.see_ge(blastMove, VALUE_ZERO));
+    }
+
+    // Any post-move effect that removes the only en passant attacker (here a
+    // custodial capture on c5) must clear the EP right and its Zobrist term.
+    {
+        Position pos, reload;
+        StateInfo root{}, next{}, reloadState{};
+        pos.set(variants.get("test-surround-ep"),
+                "4k3/1p6/8/2Pr4/8/8/8/4K3 b - - 0 1", false, &root, nullptr);
+        const Move m = make<NORMAL>(SQ_B7, SQ_B5);
+        assert(pos.legal(m));
+        pos.do_move(m, next);
+        assert(pos.ep_squares() == Bitboard(0));
+        assert(pos.piece_on(SQ_C5) == NO_PIECE);
+        const std::string fenAfter = pos.fen();
+        reload.set(variants.get("test-surround-ep"), fenAfter, false, &reloadState, nullptr);
+        assert(pos.key() == reload.key());
+    }
+}
+
 int main() {
     init_test_engine();
     load_variants();
@@ -1266,6 +1589,9 @@ int main() {
     test_hook_royal_attacks();
     test_blast_capture_evasion_to_two_leg_check();
     test_via_only_capture_effects();
+    test_crush_state_and_undo();
+    test_crush_limit_boundary();
+    test_crush_review_regressions();
     return 0;
 }
 EOF

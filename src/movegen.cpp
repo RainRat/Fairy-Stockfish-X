@@ -215,7 +215,10 @@ namespace {
     Bitboard usPieces = pos.pieces(us);
     Square anchor = preferred != SQ_NONE ? preferred
                   : usPieces             ? lsb(usPieces)
-                                         : lsb(pos.board_bb());
+                  : pos.board_bb()       ? lsb(pos.board_bb())
+                                         : SQ_NONE;
+    if (anchor == SQ_NONE)
+        return;
     sink.push(make<SPECIAL>(anchor, anchor));
   }
 

@@ -963,6 +963,22 @@ namespace {
           key ^= Zobrist::edgeInsertLock[c][pop_lsb(locks)];
   }
 
+  // Crush timing is derived from gamePly, so identical boards at different
+  // points in the collapse cycle are distinct game states for TT and repetition.
+  inline bool crush_active_at(int ply, int crushTurns, int crushLimit) {
+      return crushTurns > 0
+          && (crushLimit <= 0 || ply / (2 * crushTurns) < crushLimit);
+  }
+
+  inline void xor_crush_phase(Key& key, int ply, int crushTurns, int crushLimit) {
+      if (!crush_active_at(ply, crushTurns, crushLimit))
+          return;
+      const uint64_t phase = crushLimit > 0
+          ? uint64_t(ply)
+          : uint64_t(ply % (2 * crushTurns));
+      key ^= make_key(phase + (uint64_t(1) << 63));
+  }
+
   // Fixed FEN square spelling ("a1" style, 1-based decimal rank) independent
   // of move-notation protocol. parse_fen_square() reads this spelling, so
   // fen() must use it even under USI or other protocols.
@@ -2686,6 +2702,8 @@ void Position::recompute_state_hashes_and_material(StateInfo* si) const {
 
   if (sideToMove == BLACK)
       si->key ^= Zobrist::side;
+
+  xor_crush_phase(si->key, gamePly, var->crushTurns, var->crushLimit);
 
   si->key ^= Zobrist::castling[si->castlingRights];
 
@@ -5188,6 +5206,7 @@ SimulatedMoveInfo Position::simulated_move_info(Move m, bool withEffects) const 
                                       && !var->surroundCaptureEdge
                                       && !var->removeConnectN
                                       && !var->petrifyOnCaptureTypes
+                                      && !var->crushTurns
                                       && !(var->surroundClaimPiece != NO_PIECE_TYPE && var->surroundClaimRegion)
                                       && var->libertyCapture == LibertyAction::NONE
                                       && var->libertySelfCapture == LibertyAction::NONE
@@ -8542,6 +8561,92 @@ void Position::apply_gravity(Key& k) {
   }
 }
 
+Bitboard Position::crush_ring_mask(int depth) const {
+  Bitboard ring = 0;
+  for (Rank r = RANK_1; r <= max_rank(); ++r)
+      for (File f = FILE_A; f <= max_file(); ++f)
+      {
+          const int distance = std::min(std::min(int(f), int(max_file()) - int(f)),
+                                        std::min(int(r), int(max_rank()) - int(r)));
+          if (distance == depth)
+              ring |= square_bb(make_square(f, r));
+      }
+  return ring;
+}
+
+bool Position::apply_crush(Key& k) {
+  const int period = 2 * var->crushTurns;
+  if (var->crushTurns <= 0 || gamePly <= 0 || gamePly % period != 0)
+      return false;
+  if (var->crushLimit > 0 && gamePly / period > var->crushLimit)
+      return false;
+
+  const int maxDepth = std::min(int(max_rank()), int(max_file())) / 2;
+  Bitboard ring = Bitboard(0);
+  int depth = 0;
+  while (depth <= maxDepth)
+  {
+      ring = crush_ring_mask(depth);
+      if (ring & ~st->wallSquares)
+          break;
+      ++depth;
+  }
+  if (depth > maxDepth)
+      return false;
+
+  bool changed = false;
+  while (ring)
+  {
+      Square sq = pop_lsb(ring);
+      if (st->wallSquares & sq)
+          continue;
+      if (gating())
+      {
+          st->gatesBB[WHITE] &= ~square_bb(sq);
+          st->gatesBB[BLACK] &= ~square_bb(sq);
+      }
+      if (st->deadSquares & sq)
+      {
+          st->deadSquares &= ~sq;
+          k ^= Zobrist::dead[sq];
+      }
+      if (st->holeSquares & sq)
+      {
+          st->holeSquares &= ~sq;
+          k ^= Zobrist::hole[sq];
+      }
+      Piece pc = piece_on(sq);
+      if (pc != NO_PIECE)
+      {
+          assert(st->crushedCount < MoveUndoInfo::MAX_CRUSH_PIECES);
+          st->crushedPieceSquares[st->crushedCount] = sq;
+          st->crushedPieceStates[st->crushedCount].set(pc, is_promoted(sq), unpromoted_piece_on(sq));
+          st->crushedPieceOrientations[st->crushedCount] = uint8_t(orientation_on(sq));
+          ++st->crushedCount;
+          remove_piece(sq);
+          k ^= Zobrist::psq[pc][sq];
+          st->materialKey ^= Zobrist::psq[pc][pieceCount[pc]];
+          if (type_of(pc) == PAWN)
+              st->pawnKey ^= Zobrist::psq[pc][sq];
+          else
+              st->nonPawnMaterial[color_of(pc)] -= PieceValue[MG][pc];
+          if (st->castlingRights && castlingRightsMask[sq])
+          {
+              k ^= Zobrist::castling[st->castlingRights];
+              st->castlingRights &= ~castlingRightsMask[sq];
+              k ^= Zobrist::castling[st->castlingRights];
+          }
+      }
+      st->wallSquares |= sq;
+      byTypeBB[ALL_PIECES] |= sq;
+      k ^= Zobrist::wall[sq];
+      changed = true;
+  }
+  if (changed)
+      st->rule50 = 0;
+  return changed;
+}
+
 CaptureTransferTarget Position::capture_transfer_target(Piece transferPiece, bool suppressedCaptureTransfer) const {
     if (transferPiece == NO_PIECE || suppressedCaptureTransfer || !captures_to_hand())
         return {};
@@ -8717,7 +8822,13 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
 
   // Increment ply counters. In particular, rule50 will be reset to zero later on
   // in case of a capture or a pawn move.
+  const int oldGamePly = gamePly;
   ++gamePly;
+  if (var->crushTurns > 0)
+  {
+      xor_crush_phase(k, oldGamePly, var->crushTurns, var->crushLimit);
+      xor_crush_phase(k, gamePly, var->crushTurns, var->crushLimit);
+  }
   if (!currentMultimovePass && !currentClaimPass)
       ++st->rule50;
   ++st->pliesFromNull;
@@ -10643,14 +10754,9 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
   }
 
   // En passant rights describe the pawn-like mover that just completed the
-  // extended step.  Later effects may remove or replace that piece, so do not
-  // leave a right pointing at a square whose mover no longer exists.
-  // The reset above means any remaining rights were created by this move.
-  if (st->epSquares && (piece_on(to) != pc || (st->bycatchSquares & to)))
-  {
-      while (st->epSquares)
-          k ^= Zobrist::enpassant[pop_lsb(st->epSquares)];
-  }
+  // extended step. Later effects may remove/replace the mover, block the EP
+  // square, or remove the last attacking pawn, so revalidate before hashing.
+  revalidate_ep_squares(k, them, to, pc);
 
   if (var->orientedPieceTypes && !gating())
   {
@@ -10771,6 +10877,52 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
   set_check_info(st);
   st->checkersBB = compute_checkers_bb(sideToMove, st->evasionCheckersBB);
 
+  if (var->crushTurns > 0)
+  {
+      const int crushPeriod = 2 * var->crushTurns;
+      const bool crushScheduled = gamePly > 0 && gamePly % crushPeriod == 0
+                               && (var->crushLimit <= 0 || gamePly / crushPeriod <= var->crushLimit);
+      Value preResult = VALUE_NONE;
+      if (crushScheduled && !is_immediate_game_end(preResult))
+      {
+          const Key oldPieceStateKey = st->pieceStateKey;
+          if (apply_crush(st->key))
+          {
+              revalidate_ep_squares(st->key, sideToMove, to, pc);
+              if (var->orientedPieceTypes && !gating())
+              {
+#ifndef NDEBUG
+                  assert(st->pieceStateKey == compute_piece_state_key());
+#endif
+                  st->key ^= oldPieceStateKey ^ st->pieceStateKey;
+              }
+              else if (promotedPieces || st->pieceStateKey || gating())
+              {
+                  Key pieceStateKey = compute_piece_state_key();
+                  st->key ^= st->pieceStateKey ^ pieceStateKey;
+                  st->pieceStateKey = pieceStateKey;
+              }
+              if (var->promotionDeclineRule)
+              {
+                  Bitboard cleared = st->promotionDeferred & st->wallSquares;
+                  st->promotionDeferred &= ~cleared;
+                  while (cleared)
+                      st->key ^= Zobrist::promotionDeferred[pop_lsb(cleared)];
+              }
+              if (forced_jump_continuation() && st->forcedJumpSquare != SQ_NONE)
+              {
+                  const Piece fp = piece_on(st->forcedJumpSquare);
+                  st->forcedJumpHasFollowup = fp != NO_PIECE
+                      && compute_forced_jump_followup(st->forcedJumpSquare, st->forcedJumpStep);
+              }
+              updatePawnCheckZone();
+              set_check_info(st);
+              st->nnueRefreshNeeded = true;
+              dp.dirty_num = 0;
+          }
+      }
+  }
+
   if (first_move_lose_on_check() && st->checkersBB)
       for (PieceSet ps = piece_types(); ps;)
       {
@@ -10793,15 +10945,30 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
 
   if (counting_rule())
   {
+      auto crushedPiece = [&](Color c, PieceType pt) {
+          for (int i = 0; i < st->crushedCount; ++i)
+          {
+              const Piece crushed = st->crushedPieceStates[i].piece();
+              if (color_of(crushed) == c && type_of(crushed) == pt)
+                  return true;
+          }
+          return false;
+      };
+      auto crushedColor = [&](Color c) {
+          for (int i = 0; i < st->crushedCount; ++i)
+              if (color_of(st->crushedPieceStates[i].piece()) == c)
+                  return true;
+          return false;
+      };
       if (counting_rule() != ASEAN_COUNTING
-          && (type_of(captured) == PAWN || type_of(secondaryCaptured) == PAWN)
+          && (type_of(captured) == PAWN || type_of(secondaryCaptured) == PAWN || crushedPiece(sideToMove, PAWN))
           && count<ALL_PIECES>(~sideToMove) == 1 && !count<PAWN>() && count_limit(~sideToMove))
       {
           st->countingLimit = 2 * count_limit(~sideToMove);
           st->countingPly = 2 * count<ALL_PIECES>() - 1;
       }
 
-      if ((!st->countingLimit || ((directCapture || is_promotion_move(m)) && count<ALL_PIECES>(sideToMove) == 1)) && count_limit(sideToMove))
+      if ((!st->countingLimit || ((directCapture || is_promotion_move(m) || crushedColor(sideToMove)) && count<ALL_PIECES>(sideToMove) == 1)) && count_limit(sideToMove))
       {
           st->countingLimit = 2 * count_limit(sideToMove);
           st->countingPly = counting_rule() == ASEAN_COUNTING || count<ALL_PIECES>(sideToMove) > 1 ? 0 : 2 * count<ALL_PIECES>();
@@ -10941,6 +11108,21 @@ void Position::undo_move(Move m) {
   // Reset wall squares
   byTypeBB[ALL_PIECES] ^= st->wallSquares ^ st->previous->wallSquares;
   byTypeBB[ALL_PIECES] ^= st->deadSquares ^ st->previous->deadSquares;
+
+  // Crush runs last in do_move(), so restore its pieces first on undo.
+  if (st->crushedCount)
+  {
+      for (int i = 0; i < st->crushedCount; ++i)
+      {
+          Square sq = st->crushedPieceSquares[i];
+          assert(piece_on(sq) == NO_PIECE);
+          const PackedReversiblePiece& saved = st->crushedPieceStates[i];
+          put_piece(saved.piece(), sq, saved.promoted(), saved.unpromoted());
+          if (is_oriented(type_of(saved.piece())))
+              set_orientation(sq, st->crushedPieceOrientations[i]);
+      }
+      pc = piece_on(moverSq);
+  }
 
   if (st->gravity.active())
   {
@@ -11435,6 +11617,7 @@ void Position::do_castling(Color us, Square from, Square& to, Square& rfrom, Squ
 
 void Position::do_null_move(StateInfo& newSt) {
 
+  const int oldGamePly = gamePly;
   assert(!evasion_checkers());
   // Nulling mid-chain would drop a mandatory continuation (chain state is
   // move-undo state, not copied here); search must not null while a jumper
@@ -11520,6 +11703,11 @@ void Position::do_null_move(StateInfo& newSt) {
   // A null move consumes one scheduled ply, so keep both in step.
   if (var->multimoveOffset || var->progressiveMultimove)
       ++gamePly;
+  if (var->crushTurns > 0 && gamePly != oldGamePly)
+  {
+      xor_crush_phase(st->key, oldGamePly, var->crushTurns, var->crushLimit);
+      xor_crush_phase(st->key, gamePly, var->crushTurns, var->crushLimit);
+  }
   st->evasionCheckersBB = compute_evasion_checkers_bb(sideToMove);
   set_check_info(st);
   st->checkersBB = compute_checkers_bb(sideToMove, st->evasionCheckersBB);
@@ -11591,19 +11779,27 @@ Value Position::blast_see(Move m) const {
   }
 
   // Sum up blast piece values
+  const Bitboard blastCopy = blast;
   bool extinctsUs = false;
   bool extinctsThem = false;
   while (blast)
   {
       Piece bpc = piece_on(pop_lsb(blast));
-      if (!extinction_all_piece_types(color_of(bpc)) && (extinction_piece_types(color_of(bpc)) & type_of(bpc)))
+      const Color bc = color_of(bpc);
+      const PieceType bpt = type_of(bpc);
+      const PieceSet extTypes = extinction_piece_types(bc);
+      if (   (extTypes & bpt)
+          && (   !extinction_all_piece_types(bc)
+              || (   var->extinctionSimulValue != VALUE_NONE
+                  && extTypes == piece_set(bpt)
+                  && count_with_hand(bc, bpt) - popcount(blastCopy & pieces(bc, bpt)) <= extinction_piece_count(bc))))
       {
-          if (color_of(bpc) == us)
+          if (bc == us)
               extinctsUs = true;
           else
               extinctsThem = true;
       }
-      result += color_of(bpc) == us ? -CapturePieceValue[MG][bpc] : CapturePieceValue[MG][bpc];
+      result += bc == us ? -CapturePieceValue[MG][bpc] : CapturePieceValue[MG][bpc];
   }
 
   // Evaluate extinctions
@@ -11612,7 +11808,9 @@ Value Position::blast_see(Move m) const {
       // For quiet moves, the opponent can decide whether to capture or not
       // so they can pick the better of the two
       if (extinctsThem && extinctsUs)
-          return VALUE_ZERO;
+          return var->extinctionSimulValue != VALUE_NONE
+               ? std::min(-var->extinctionSimulValue, VALUE_ZERO)
+               : VALUE_ZERO;
       if (extinctsThem)
           return std::min(-extinction_value(~us), VALUE_ZERO);
       if (extinctsUs)
@@ -11620,6 +11818,8 @@ Value Position::blast_see(Move m) const {
   }
   else
   {
+      if (extinctsUs && extinctsThem && var->extinctionSimulValue != VALUE_NONE)
+          return var->extinctionSimulValue;
       if (extinctsUs)
           return extinction_value(us);
       if (extinctsThem)
@@ -12096,6 +12296,72 @@ bool Position::sole_pseudo_royal_mated() const {
   return true;
 }
 
+void Position::revalidate_ep_squares(Key& k, Color stm, Square to, Piece pc) {
+  if (!st->epSquares)
+      return;
+
+  if (piece_on(to) != pc || (st->bycatchSquares & to))
+  {
+      while (st->epSquares)
+          k ^= Zobrist::enpassant[pop_lsb(st->epSquares)];
+      return;
+  }
+
+  const bool standardPawnEp = type_of(pc) == PAWN
+                           && !(var->enPassantTypes[stm] & ~piece_set(PAWN));
+  Bitboard kept = 0;
+  while (st->epSquares)
+  {
+      Square epSquare = pop_lsb(st->epSquares);
+      const bool squareBlocked = bool((st->wallSquares | st->deadSquares | st->holeSquares) & epSquare)
+                              || (standardPawnEp && var->fastAttacks
+                                  && ((pieces(WHITE) | pieces(BLACK)) & epSquare)
+                                  && !(potions_enabled() && (pieces(~stm) & epSquare)));
+      const bool hasAttacker = !standardPawnEp
+          || bool((topology_wraps() ? attacks_from(~stm, PAWN, epSquare)
+                                    : pawn_attacks_bb(~stm, epSquare))
+                  & pieces(stm, PAWN));
+      if (!squareBlocked && hasAttacker)
+          kept |= square_bb(epSquare);
+      else
+          k ^= Zobrist::enpassant[epSquare];
+  }
+  st->epSquares = kept;
+}
+
+bool Position::extinction_met(Color c, Color claimSide) const {
+
+  if (var->extinctionValue.get(c) == VALUE_NONE)
+      return false;
+  PieceSet extinctTargets = extinction_piece_types(c);
+  PieceSet mustAppear = extinction_must_appear();
+  if (!blast_on_capture())
+      extinctTargets &= ~pseudo_royal_types();
+  if ((mustAppear & piece_set(ALL_PIECES)) && !(st->extinctionSeen[c] & piece_set(ALL_PIECES)))
+      return false;
+
+  bool allTypesExtinct = true;
+  bool anyTypeExtinct = false;
+  bool sawEligibleType = false;
+  for (PieceSet ps = extinctTargets; ps;)
+  {
+      PieceType pt = pop_lsb(ps);
+      if (!(mustAppear & piece_set(ALL_PIECES))
+          && (mustAppear & piece_set(pt)) && !(st->extinctionSeen[c] & piece_set(pt)))
+      {
+          allTypesExtinct = false;
+          continue;
+      }
+      sawEligibleType = true;
+      bool extinct = count_with_hand(c, pt) <= extinction_piece_count(c)
+                  && count_with_hand(~c, pt) >= extinction_opponent_piece_count(c)
+                     + (extinction_claim() && c == claimSide);
+      anyTypeExtinct |= extinct;
+      allTypesExtinct &= extinct;
+  }
+  return sawEligibleType && (extinction_all_piece_types(c) ? allTypesExtinct : anyTypeExtinct);
+}
+
 /// Position::is_immediate_game_end() tests whether the position ends the game
 /// immediately by a variant rule, i.e., there are no more legal moves.
 /// It does not detect stalemates.
@@ -12311,50 +12577,22 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
   // because they cannot be captured directly.
   if (var->extinctionValue.get(WHITE) != VALUE_NONE || var->extinctionValue.get(BLACK) != VALUE_NONE)
   {
-      for (Color c : { ~sideToMove, sideToMove })
+      const bool prevExtinct = extinction_met(~sideToMove, sideToMove);
+      const bool stmExtinct  = extinction_met( sideToMove, sideToMove);
+      if (prevExtinct && stmExtinct && var->extinctionSimulValue != VALUE_NONE)
       {
-          if (var->extinctionValue.get(c) == VALUE_NONE)
-              continue;
-
-          PieceSet extinctTargets = extinction_piece_types(c);
-          PieceSet mustAppear = extinction_must_appear();
-          if (!blast_on_capture())
-              extinctTargets &= ~pseudo_royal_types();
-
-          // An aggregate appearance requirement activates extinction for the
-          // side after any piece of theirs has appeared on the board.
-          if ((mustAppear & piece_set(ALL_PIECES)) && !(st->extinctionSeen[c] & piece_set(ALL_PIECES)))
-              continue;
-
-          bool allTypesExtinct = true;
-          bool anyTypeExtinct = false;
-          bool sawEligibleType = false;
-          for (PieceSet ps = extinctTargets; ps;)
-          {
-              PieceType pt = pop_lsb(ps);
-              if (!(mustAppear & piece_set(ALL_PIECES))
-                  && (mustAppear & piece_set(pt)) && !(st->extinctionSeen[c] & piece_set(pt)))
-              {
-                  allTypesExtinct = false;
-                  continue;
-              }
-              sawEligibleType = true;
-              // Hand pieces still count (crazyhouse-style): captured pieces
-              // convert to the captor's color, so the victim's count still
-              // drops on every loss. Prisoners keep the victim's color, so
-              // counting them would let the captor hoard victims forever and
-              // make extinction unreachable: prison counts as gone.
-              bool extinct = count_with_hand(c, pt) <= extinction_piece_count(c)
-                          && count_with_hand(~c, pt) >= extinction_opponent_piece_count(c) + (extinction_claim() && c == sideToMove);
-              anyTypeExtinct |= extinct;
-              allTypesExtinct &= extinct;
-          }
-
-          if (sawEligibleType && (extinction_all_piece_types(c) ? allTypesExtinct : anyTypeExtinct))
-          {
-              result = c == sideToMove ? extinction_value(c, ply) : -extinction_value(c, ply);
-              return true;
-          }
+          result = convert_mate_value(-var->extinctionSimulValue, ply);
+          return true;
+      }
+      if (prevExtinct)
+      {
+          result = -extinction_value(~sideToMove, ply);
+          return true;
+      }
+      if (stmExtinct)
+      {
+          result = extinction_value(sideToMove, ply);
+          return true;
       }
   }
   // Capture-the-flag results are based on the current board: with flagPieceSafe,
@@ -13309,7 +13547,7 @@ bool Position::has_game_cycle(int ply) const {
   // Only the twofold and threefold rules are modelled: stp->repetition
   // separates "occurred twice" from "occurred three times", which is what
   // "one more move draws" needs, and says nothing about longer rules.
-  if (end < 3 || n_fold_rule() < 2 || n_fold_rule() > 3 || var->nFoldValue.get(WHITE) != VALUE_DRAW || var->nFoldValue.get(BLACK) != VALUE_DRAW || var->perpetualCheckIllegal || var->materialCounting || var->moveRepetitionIllegal || walling_rule() == DUCK)
+  if (end < 3 || n_fold_rule() < 2 || n_fold_rule() > 3 || var->nFoldValue.get(WHITE) != VALUE_DRAW || var->nFoldValue.get(BLACK) != VALUE_DRAW || var->perpetualCheckIllegal || var->materialCounting || var->moveRepetitionIllegal || walling_rule() == DUCK || crush_active())
     return false;
 
   // The cuckoo heuristic assumes the shuttle move stays available and that a
@@ -13388,6 +13626,9 @@ bool Position::see_pruning_unreliable() const {
                       || var->hookPieceTypes
                       || var->freezePieceTypes
                       || var->trapRegion
+                      || var->crushTurns > 0
+                      || (var->extinctionSimulValue != VALUE_NONE
+                          && (var->blastOnCapture || var->blastOnMove || var->blastOnSelfDestruct))
                       || extinction_value(WHITE) != VALUE_NONE
                       || extinction_value(BLACK) != VALUE_NONE
                       || flag_region(WHITE) || flag_region(BLACK)
