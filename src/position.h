@@ -1252,7 +1252,10 @@ private:
   Square auto_move_piece_square(Color us) const;
   Move forced_auto_move_for(Color us) const;
   bool sole_pseudo_royal_mated() const;
+  bool is_direct_royal_piece(Piece piece) const;
   bool is_direct_royal_capture(const ReversiblePieceOnSquare& victim) const;
+  bool valid_en_passant_square(Square epSquare, Color stm) const;
+  bool was_crushed(Color c, PieceType pt) const;
   bool extinction_met(Color c, Color claimSide) const;
   bool flag_game_end(Value& result, int ply, Color stm) const;
   bool castling_win_game_end(Value& result, int ply, Color stm) const;

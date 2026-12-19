@@ -3504,7 +3504,6 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
                      ? targets == royalSet
                      : bool(targets & royalSet);
             };
-            const bool mustAppearBlocksRoyal = bool(v->extinctionMustAppear & (royalSet | piece_set(ALL_PIECES)));
             const bool kingExtinctionOnly =
                    v->allowChecks
                 && v->extinctionValue.get(WHITE) == -VALUE_MATE
@@ -3513,7 +3512,7 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
                 && v->extinctionPieceCount.get(BLACK) == 0
                 && v->extinctionOpponentPieceCount.get(WHITE) == 0
                 && v->extinctionOpponentPieceCount.get(BLACK) == 0
-                && !mustAppearBlocksRoyal
+                && v->extinctionMustAppear == NO_PIECE_SET
                 && coversRoyalExtinction(WHITE)
                 && coversRoyalExtinction(BLACK);
             if (!kingExtinctionOnly)
@@ -3521,10 +3520,18 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
                 if (DoCheck)
                     std::cerr << "crushTurns requires a king-extinction-only variant (allowChecks=true, "
                                  "extinctionValue=loss, extinctionPieceTypes covering the royal piece, "
-                                 "zero extinction counts, no royal/all-pieces extinctionMustAppear, "
+                                 "zero extinction counts, no extinctionMustAppear, "
                                  "and extinctionClaim=false)." << std::endl;
                 valid = false;
             }
+        }
+        else if (v->extinctionMustAppear != NO_PIECE_SET
+                 && (v->extinctionValue.get(WHITE) != VALUE_NONE
+                     || v->extinctionValue.get(BLACK) != VALUE_NONE))
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with extinctionMustAppear." << std::endl;
+            valid = false;
         }
         if (v->wallingRule != NO_WALLING)
         {

@@ -237,6 +237,34 @@ crushLimit = 1
 allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
+
+[test-crush-limit-two:chess]
+crushTurns = 1
+crushLimit = 2
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+
+[test-crush-drops:chess]
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+pieceDrops = true
+captureType = hand
+pocketSize = 6
+startFen = 8/8/4k3/8/4K3/4P3/8/4Q3[Q] w - - 0 1
+
+[test-crush-drops-owner:chess]
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+pieceDrops = true
+captureType = hand
+pocketSize = 6
+captureToHandSide = owner
+startFen = 8/8/4k3/8/4K3/4P3/8/4Q3[Q] w - - 0 1
 )ini");
     variants.parse_istream<false>(ss);
 }
@@ -1409,6 +1437,42 @@ static void test_crush_limit_boundary() {
     assert(pos.key() == rootKey);
 }
 
+static void test_crush_review_regressions() {
+    // Finite crushLimit mixes the absolute ply, so positions with different
+    // remaining collapse counts cannot share a same-phase key.
+    Position first, second;
+    StateInfo firstState{}, secondState{};
+    first.set(variants.get("test-crush-limit-two"),
+              "8/8/4k3/8/8/8/1K6/8 w - - 0 1", false, &firstState, nullptr);
+    second.set(variants.get("test-crush-limit-two"),
+               "8/8/4k3/8/8/8/1K6/8 w - - 0 2", false, &secondState, nullptr);
+    assert(first.key() != second.key());
+
+    // A terminal captured royal is never transferred to a hand; both the
+    // default mover and owner recipient configurations serialize cleanly and
+    // undo restores the root without touching hand counts.
+    for (const char* name : {"test-crush-drops", "test-crush-drops-owner"})
+    {
+        Position pos;
+        StateInfo root{}, next{};
+        const std::string rootFen = "8/8/4k3/4R3/8/4K3/8/8[] w - - 0 1";
+        pos.set(variants.get(name), rootFen, false, &root, nullptr);
+        const Key rootKey = pos.key();
+        const Move m = make<NORMAL>(SQ_E5, SQ_E6);
+        assert(pos.legal(m));
+        pos.do_move(m, next);
+        assert(pos.fen() == "8/8/4R3/8/8/4K3/8/8[] b - - 0 1");
+        assert(pos.count_in_hand(WHITE, KING) == 0);
+        assert(pos.count_in_hand(BLACK, KING) == 0);
+        assert(pos.is_immediate_game_end());
+        pos.undo_move(m);
+        assert(pos.fen() == rootFen);
+        assert(pos.key() == rootKey);
+        assert(pos.count_in_hand(WHITE, KING) == 0);
+        assert(pos.count_in_hand(BLACK, KING) == 0);
+    }
+}
+
 int main() {
     init_test_engine();
     load_variants();
@@ -1448,6 +1512,7 @@ int main() {
     test_via_only_capture_effects();
     test_crush_state_and_undo();
     test_crush_limit_boundary();
+    test_crush_review_regressions();
     return 0;
 }
 EOF

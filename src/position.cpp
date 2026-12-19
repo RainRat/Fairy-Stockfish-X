@@ -971,8 +971,12 @@ namespace {
   }
 
   inline void xor_crush_phase(Key& key, int ply, int crushTurns, int crushLimit) {
-      if (crush_active_at(ply, crushTurns, crushLimit))
-          key ^= make_key(uint64_t(ply % (2 * crushTurns)) + (uint64_t(1) << 63));
+      if (!crush_active_at(ply, crushTurns, crushLimit))
+          return;
+      const uint64_t phase = crushLimit > 0
+          ? uint64_t(ply)
+          : uint64_t(ply % (2 * crushTurns));
+      key ^= make_key(phase + (uint64_t(1) << 63));
   }
 
   // Fixed FEN square spelling ("a1" style, 1-based decimal rank) independent
@@ -2200,42 +2204,7 @@ Position& Position::set(const Variant* v, const string& fenStr, bool isChess960,
                   epSquare += NORTH;
 #endif
 
-              // En passant square will be considered only if
-              // epSquare is within enPassantRegion and
-              // 1) variant has non-standard rules
-              // or
-              // 2)
-              // a) side to move have a pawn threatening epSquare
-              // b) there is an enemy pawn one or two (for triple steps) squares in front of epSquare
-              // c) there is no (non-wall) piece on epSquare or behind epSquare
-              Square gateBehind = pawn_step(epSquare, sideToMove, 1);
-              bool behindSquareAllowed = false;
-              if (is_ok(gateBehind) && file_of(gateBehind) <= max_file() && rank_of(gateBehind) <= max_rank())
-              {
-                  behindSquareAllowed = !((pieces(WHITE) | pieces(BLACK)) & gateBehind);
-                  if (!behindSquareAllowed)
-                  {
-                      PieceType forcedGate = forced_gating_type(~sideToMove, PAWN);
-                      behindSquareAllowed = forcedGate != NO_PIECE_TYPE
-                                         && piece_on(gateBehind) == make_piece(~sideToMove, forcedGate);
-                  }
-              }
-
-              Square front1 = pawn_step(epSquare, ~sideToMove, 1);
-              Square front2 = pawn_step(epSquare, ~sideToMove, 2);
-              bool front1_ok = is_ok(front1) && file_of(front1) <= max_file() && rank_of(front1) <= max_rank();
-              bool front2_ok = is_ok(front2) && file_of(front2) <= max_file() && rank_of(front2) <= max_rank();
-              bool jumpedEnPassant = potions_enabled() && (pieces(~sideToMove) & epSquare);
-
-              if (   (var->enPassantRegion[sideToMove] & epSquare)
-                  && !(st->holeSquares & epSquare)
-                  && (   !var->fastAttacks
-                      || (var->enPassantTypes[sideToMove] & ~piece_set(PAWN))
-                      || (   pawn_attacks_bb(~sideToMove, epSquare) & pieces(sideToMove, PAWN)
-                          && (   (front1_ok && (pieces(~sideToMove, PAWN) & front1))
-                              || (front2_ok && (pieces(~sideToMove, PAWN) & front2)))
-                          && (!((pieces(WHITE) | pieces(BLACK)) & epSquare) || jumpedEnPassant)
-                          && behindSquareAllowed)))
+              if (valid_en_passant_square(epSquare, sideToMove))
                   st->epSquares |= epSquare;
           }
       }
@@ -6615,13 +6584,12 @@ bool Position::legal_without_mate_only_probe(Move m) const {
           return false;
 
       const bool crushCollapse = var->crushTurns > 0 && crush_due_next();
+      const PieceType royalType = hasRoyal ? type_of(piece_on(royalSquare)) : NO_PIECE_TYPE;
       StateInfo nextState;
       SimulatedMoveGuard clearSimulation(*this, MOVE_NONE);
       ScopedProbeMove probe(*this, m, nextState);
       Square probeRoyal = royal_square(us);
-      const bool royalCrushed = hasRoyal
-          && bool(st->wallSquares & square_bb(royalSquare))
-          && piece_on(royalSquare) == NO_PIECE;
+      const bool royalCrushed = royalType != NO_PIECE_TYPE && was_crushed(us, royalType);
       if (hasRoyal && probeRoyal == SQ_NONE
           && !(allow_checks() && crushCollapse && royalCrushed))
           return false;
@@ -6683,13 +6651,12 @@ bool Position::legal_without_mate_only_probe(Move m) const {
       }
 
       const bool crushCollapse = var->crushTurns > 0 && crush_due_next();
+      const PieceType royalType = hasRoyal ? type_of(piece_on(royalSquare)) : NO_PIECE_TYPE;
       StateInfo nextState;
       SimulatedMoveGuard clearSimulation(*this, MOVE_NONE);
       ScopedProbeMove probe(*this, m, nextState);
       Square probeRoyal = royal_square(us);
-      const bool royalCrushed = hasRoyal
-          && bool(st->wallSquares & square_bb(royalSquare))
-          && piece_on(royalSquare) == NO_PIECE;
+      const bool royalCrushed = royalType != NO_PIECE_TYPE && was_crushed(us, royalType);
       if (hasRoyal && probeRoyal == SQ_NONE
           && !(allow_checks() && crushCollapse && royalCrushed))
           return false;
@@ -9225,7 +9192,8 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
       Piece transferPiece = reserve_transfer_piece(*this, us, captured, capturedPromoted, unpromotedCaptured,
                                                    drop_loop(), var->captureToHandSide,
                                                    main_promotion_pawn_type(color_of(captured)));
-      bool transferred = !stackMove && add_capture_transfer(st, transferPiece, &k);
+      const bool suppressRoyalTransfer = var->crushTurns > 0 && is_direct_royal_piece(captured);
+      bool transferred = !stackMove && !suppressRoyalTransfer && add_capture_transfer(st, transferPiece, &k);
       if (Eval::useNNUE)
       {
           int captureDirtyIdx = rifleShot ? 0 : 1;
@@ -9281,7 +9249,8 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
       Piece transferPiece = reserve_transfer_piece(*this, us, victim, saved.piece.promoted,
                                                    saved.piece.unpromoted, drop_loop(),
                                                    var->captureToHandSide, main_promotion_pawn_type(color_of(victim)));
-      bool transferred = add_capture_transfer(st, transferPiece, &k);
+      const bool suppressRoyalTransfer = var->crushTurns > 0 && is_direct_royal_piece(victim);
+      bool transferred = !suppressRoyalTransfer && add_capture_transfer(st, transferPiece, &k);
       if (Eval::useNNUE && dirtyIdx >= 0 && transferred && capture_type() == HAND)
       {
           // Prison transfers do not touch NNUE hand features (the accumulator
@@ -10549,9 +10518,10 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
           Piece transferPiece = reserve_transfer_piece(*this, us, bpc, capturedPromoted, unpromotedCaptured,
                                                        drop_loop(), var->captureToHandSide,
                                                        main_promotion_pawn_type(color_of(bpc)));
+          const bool suppressRoyalTransfer = var->crushTurns > 0 && is_direct_royal_piece(bpc);
           if (!petrifiedCenter && !(liberty_self_removal & bsq) && !trapRemoval)
           {
-              bool transferred = add_capture_transfer(st, transferPiece, &k);
+              bool transferred = !suppressRoyalTransfer && add_capture_transfer(st, transferPiece, &k);
               if (Eval::useNNUE && bycatchDirtyIdx >= 0 && transferred && capture_type() == HAND)
               {
                   // See remove_extra_capture: prison transfers carry no NNUE
@@ -10812,13 +10782,18 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
       const int crushPeriod = 2 * var->crushTurns;
       const bool crushScheduled = gamePly > 0 && gamePly % crushPeriod == 0
                                && (var->crushLimit <= 0 || gamePly / crushPeriod <= var->crushLimit);
+      const bool doublePassEnd = var->doublePassEndsGame && !wall_or_move()
+                              && st->pass && st->previous->pass;
+      const bool bikjangEnd = st->bikjang && st->previous->bikjang;
       bool otherImmediateWin = false;
       if (crushScheduled
           && (var->flagRegion.get(WHITE) || var->flagRegion.get(BLACK)
               || var->castlingWins
               || (points_counting() && points_goal() > 0)
               || var->hasConnectionAdjudication
-              || var->adjudicateFullBoard))
+              || var->adjudicateFullBoard
+              || doublePassEnd
+              || bikjangEnd))
       {
           Value preResult = VALUE_NONE;
           const Color savedSide = sideToMove;
@@ -10827,6 +10802,8 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
                            || castling_win_game_end(preResult, 0, them)
                            || points_game_end(preResult, 0, them)
                            || connection_game_end(preResult, 0, them)
+                           || doublePassEnd
+                           || bikjangEnd
                            || (var->adjudicateFullBoard && !(~pieces() & board_bb()));
           sideToMove = savedSide;
       }
@@ -10852,13 +10829,24 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
   }
 
   // En passant rights describe the pawn-like mover that just completed the
-  // extended step.  Later effects may remove or replace that piece, so do not
-  // leave a right pointing at a square whose mover no longer exists.
-  // The reset above means any remaining rights were created by this move.
-  if (st->epSquares && (piece_on(to) != pc || (st->bycatchSquares & to)))
+  // extended step. Later effects may remove or replace that piece, or a
+  // collapse may remove the only attacking pawn, so revalidate rights against
+  // the final board and drop any invalid Zobrist terms.
+  if (st->epSquares)
   {
+      const bool keepEp = piece_on(to) == pc && !(st->bycatchSquares & to);
+      const bool revalidateEp = var->crushTurns > 0
+                             && st->wallSquares != st->previous->wallSquares;
+      Bitboard kept = 0;
       while (st->epSquares)
-          k ^= Zobrist::enpassant[pop_lsb(st->epSquares)];
+      {
+          Square epSquare = pop_lsb(st->epSquares);
+          if (keepEp && (!revalidateEp || valid_en_passant_square(epSquare, them)))
+              kept |= square_bb(epSquare);
+          else
+              k ^= Zobrist::enpassant[epSquare];
+      }
+      st->epSquares = kept;
   }
 
   if (var->orientedPieceTypes && !gating())
@@ -11261,10 +11249,12 @@ void Position::undo_move(Move m) {
               }
               put_piece(bpc, bsq, isPromoted, unpromotedBpc);
               bool petrifiedCenter = bsq == moverSq && (var->petrifyOnCaptureTypes & type_of(bpc));
+              const bool suppressRoyalTransfer = var->crushTurns > 0 && is_direct_royal_piece(bpc);
               Piece transferPiece = reserve_transfer_piece(*this, us, bpc, isPromoted, originalBpc,
                                                            drop_loop(), var->captureToHandSide,
                                                            main_promotion_pawn_type(color_of(originalBpc)));
-              if (   !wasBlastPromoted
+              if (   !suppressRoyalTransfer
+                   && !wasBlastPromoted
                    && !wasLaserTransformed
                    && !petrifiedCenter
                    && !(st->libertySelfRemoved & bsq)
@@ -11552,9 +11542,13 @@ void Position::undo_move(Move m) {
           if (!saved)
               return;
           Square sq = saved.square;
+          const bool suppressRoyalTransfer = var->crushTurns > 0
+                                          && is_direct_royal_piece(saved.piece.piece);
           put_piece(saved.piece.piece, sq,
                     saved.piece.promoted,
                     saved.piece.unpromoted);
+          if (suppressRoyalTransfer)
+              return;
           Piece transferPiece = reserve_transfer_piece(*this, us, saved.piece.piece,
                                                        saved.piece.promoted,
                                                        saved.piece.unpromoted,
@@ -11574,12 +11568,19 @@ void Position::undo_move(Move m) {
               assert(piece_on(capsq) == NO_PIECE);
           }
 
+          const bool suppressRoyalTransfer = var->crushTurns > 0
+                                          && is_direct_royal_piece(st->captured.piece.piece);
           put_piece(st->captured.piece.piece, capsq, st->captured.piece.promoted, st->captured.piece.unpromoted); // Restore the captured piece
-          Piece transferPiece = reserve_transfer_piece(*this, us, st->captured.piece.piece, st->captured.piece.promoted, st->captured.piece.unpromoted,
-                                                       drop_loop(), var->captureToHandSide,
-                                                       main_promotion_pawn_type(color_of(st->captured.piece.piece)));
-          if (!stackMove)
-              undo_capture_transfer(st, transferPiece);
+          if (suppressRoyalTransfer)
+              ; // terminal royal capture is recorded on the move, not transferred
+          else
+          {
+              Piece transferPiece = reserve_transfer_piece(*this, us, st->captured.piece.piece, st->captured.piece.promoted, st->captured.piece.unpromoted,
+                                                           drop_loop(), var->captureToHandSide,
+                                                           main_promotion_pawn_type(color_of(st->captured.piece.piece)));
+              if (!stackMove)
+                  undo_capture_transfer(st, transferPiece);
+          }
       }
 
       // A two-leg via victim and a jumped en passant pawn always sit on their
@@ -12342,12 +12343,12 @@ bool Position::sole_pseudo_royal_mated() const {
   return true;
 }
 
-bool Position::is_direct_royal_capture(const ReversiblePieceOnSquare& victim) const {
+bool Position::is_direct_royal_piece(Piece piece) const {
 
-  if (victim.piece.piece == NO_PIECE)
+  if (piece == NO_PIECE)
       return false;
-  Color capturedColor = color_of(victim.piece.piece);
-  PieceType capturedType = type_of(victim.piece.piece);
+  Color capturedColor = color_of(piece);
+  PieceType capturedType = type_of(piece);
   // In multi-royal capture variants a physical king is only one of the
   // remaining royal candidates. Let the pseudo-royal loss rule decide
   // when the last candidate has been removed.
@@ -12365,6 +12366,56 @@ bool Position::is_direct_royal_capture(const ReversiblePieceOnSquare& victim) co
   }
 
   return capturedRoyal;
+}
+
+bool Position::is_direct_royal_capture(const ReversiblePieceOnSquare& victim) const {
+  return is_direct_royal_piece(victim.piece.piece);
+}
+
+bool Position::valid_en_passant_square(Square epSquare, Color stm) const {
+  if (epSquare == SQ_NONE
+      || !(var->enPassantRegion[stm] & epSquare)
+      || (st->holeSquares & epSquare))
+      return false;
+
+  // Non-standard en passant rules do not require the usual pawn geometry.
+  if (!var->fastAttacks || (var->enPassantTypes[stm] & ~piece_set(PAWN)))
+      return true;
+
+  Square gateBehind = pawn_step(epSquare, stm, 1);
+  bool behindSquareAllowed = false;
+  if (is_ok(gateBehind) && file_of(gateBehind) <= max_file() && rank_of(gateBehind) <= max_rank())
+  {
+      behindSquareAllowed = !((pieces(WHITE) | pieces(BLACK)) & gateBehind);
+      if (!behindSquareAllowed)
+      {
+          PieceType forcedGate = forced_gating_type(~stm, PAWN);
+          behindSquareAllowed = forcedGate != NO_PIECE_TYPE
+                             && piece_on(gateBehind) == make_piece(~stm, forcedGate);
+      }
+  }
+
+  Square front1 = pawn_step(epSquare, ~stm, 1);
+  Square front2 = pawn_step(epSquare, ~stm, 2);
+  bool front1_ok = is_ok(front1) && file_of(front1) <= max_file() && rank_of(front1) <= max_rank();
+  bool front2_ok = is_ok(front2) && file_of(front2) <= max_file() && rank_of(front2) <= max_rank();
+  bool jumpedEnPassant = potions_enabled() && (pieces(~stm) & epSquare);
+
+  return (pawn_attacks_bb(~stm, epSquare) & pieces(stm, PAWN))
+      && ((front1_ok && (pieces(~stm, PAWN) & front1))
+          || (front2_ok && (pieces(~stm, PAWN) & front2)))
+      && (!((pieces(WHITE) | pieces(BLACK)) & epSquare) || jumpedEnPassant)
+      && behindSquareAllowed;
+}
+
+bool Position::was_crushed(Color c, PieceType pt) const {
+  for (int i = 0; i < st->crushedCount; ++i)
+  {
+      const Piece crushed = st->crushedPieceStates[i].piece();
+      if (color_of(crushed) == c && type_of(crushed) == pt)
+          return true;
+  }
+  return false;
 }
 
 bool Position::extinction_met(Color c, Color claimSide) const {

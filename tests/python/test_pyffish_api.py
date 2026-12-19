@@ -333,6 +333,31 @@ class TestBindings(unittest.TestCase):
         )
         self.assertEqual(res, sf.VALUE_NONE)
 
+    def test_crush_terminal_capture_transfer(self):
+        base = (
+            "crushTurns = 1\n"
+            "allowChecks = true\n"
+            "extinctionValue = loss\n"
+            "extinctionPieceTypes = k\n"
+            "pieceDrops = true\n"
+            "captureType = hand\n"
+            "pocketSize = 6\n"
+            "startFen = 8/8/4k3/8/4K3/4P3/8/4Q3[Q] w - - 0 1\n"
+        )
+        sf.load_variant_config(
+            "[api-crush-transfer:chess]\n" + base +
+            "[api-crush-transfer-owner:chess]\n" + base + "captureToHandSide = owner\n"
+        )
+        root = "8/8/4k3/4R3/8/4K3/8/8[] w - - 0 1"
+        expected = "8/8/4R3/8/8/4K3/8/8[] b - - 0 1"
+        for variant in ("api-crush-transfer", "api-crush-transfer-owner"):
+            with self.subTest(variant=variant):
+                self.assertEqual(sf.get_fen(variant, root, ["e5e6"]), expected)
+                self.assertEqual(sf.validate_fen(expected, variant, False), sf.FEN_OK)
+                self.assertEqual(sf.game_result(variant, root, ["e5e6"]), -sf.VALUE_MATE)
+                self.assertEqual(sf.game_result(variant, expected, []), -sf.VALUE_MATE)
+                self.assertEqual(sf.legal_moves(variant, expected, []), [])
+
     def test_game_result_does_not_infer_draw_without_royals(self):
         sf.load_variant_config(
             "[api-no-royal-result:chess]\n"

@@ -103,6 +103,17 @@ captureType = hand
 pocketSize = 6
 startFen = 8/8/4k3/8/4K3/4P3/8/4Q3[Q] w - - 0 1
 
+[crush-drops-owner:chess]
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+pieceDrops = true
+captureType = hand
+pocketSize = 6
+captureToHandSide = owner
+startFen = 8/8/4k3/8/4K3/4P3/8/4Q3[Q] w - - 0 1
+
 [crush-push:chess]
 crushTurns = 1
 allowChecks = true
@@ -131,6 +142,23 @@ extinctionValue = loss
 extinctionPieceTypes = k
 flagPieceTypes = p
 flagRegion = d4 e4 d5 e5
+
+[crush-swap-king:chess]
+crushTurns = 1
+crushLimit = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+adjacentSwapMoveTypes = k
+
+[crush-double-pass:chess]
+crushTurns = 1
+crushLimit = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+pass = true
+doublePassEndsGame = true
 INI
 
 echo "Crush Chess regression tests started"
@@ -289,6 +317,25 @@ EOF
 )
 assert_contains_literal "$out" "score mate -1"
 
+# Finite crushLimit distinguishes positions with different remaining
+# collapse counts even when they share the same phase modulo the period.
+out_a=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-limited-two <<'UCI'
+position fen 8/8/4k3/8/8/8/1K6/8 w - - 0 1
+d
+UCI
+)
+out_b=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-limited-two <<'UCI'
+position fen 8/8/4k3/8/8/8/1K6/8 w - - 0 2
+d
+UCI
+)
+key_a=$(echo "$out_a" | sed -n 's/^Key: //p' | tail -n1)
+key_b=$(echo "$out_b" | sed -n 's/^Key: //p' | tail -n1)
+if [[ -z "$key_a" || -z "$key_b" || "$key_a" == "$key_b" ]]; then
+  echo "expected distinct crushLimit keys, got '${key_a}' and '${key_b}'" >&2
+  exit 1
+fi
+
 # crushLimit caps the number of perimeter collapses per game.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-limited <<'UCI'
 position fen 8/8/8/4k3/4K3/8/1P6/8 w - - 0 1 moves e4d4 e5d5
@@ -374,6 +421,28 @@ UCI
 assert_contains_literal "$out" "Legal moves (26):"
 assert_contains_literal "$out" "Rxe4"
 
+# A king swap onto the collapsing ring is legal and is crushed by the
+# collapse; the terminal result follows the post-collapse board.
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-swap-king <<'UCI'
+position fen 4R3/4k3/8/8/8/4K3/8/8 b - - 0 1
+legal
+position fen 4R3/4k3/8/8/8/4K3/8/8 b - - 0 2
+legal
+UCI
+)
+assert_contains_literal "$out" "e7e8s"
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-swap-king <<'UCI'
+setoption name Verbosity value 2
+position fen 4R3/4k3/8/8/8/4K3/8/8 b - - 0 1 moves e7e8s
+d
+isready
+go depth 1
+UCI
+)
+assert_contains_literal "$out" "Fen: ********/*3R2*/*6*/*6*/*6*/*3K2*/*6*/******** w - - 0 2"
+assert_contains_literal "$out" "info string adjudication reason game_end result mate 0 side_to_move white"
+assert_contains_literal "$out" "bestmove (none)"
+
 # A move reaching a non-royal immediate win is not overturned by the collapse.
 out=$(run_expect "$ENGINE" "$FSX_TMP_INI" <<EOF
 $(expect_engine_setup)
@@ -395,6 +464,19 @@ EOF
 assert_contains_literal "$out" "score mate 1"
 assert_contains_literal "$out" "pv d6d5"
 assert_not_contains_literal "$out" "score mate -1"
+
+# A second consecutive pass ends the game before a scheduled collapse.
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-double-pass <<'UCI'
+setoption name Verbosity value 2
+position fen 4k3/8/8/8/8/4K3/8/8 w - - 0 1 moves 0000 0000
+d
+isready
+go depth 1
+UCI
+)
+assert_contains_literal "$out" "Fen: 4k3/8/8/8/8/4K3/8/8 w - - 2 2"
+assert_contains_literal "$out" "info string adjudication reason game_end result cp 0 side_to_move white"
+assert_contains_literal "$out" "bestmove (none)"
 
 # Kingless commoner extinction: a winning capture on a collapse ply is not
 # lost to the collapse, and simultaneous commoner extinction is a draw.
@@ -524,6 +606,33 @@ UCI
 assert_contains_literal "$out" "info string adjudication reason game_end result mate 0 side_to_move black"
 assert_contains_literal "$out" "bestmove (none)"
 
+# A collapse that removes the only en passant attacker clears the ep right and
+# its key term; the control with a surviving attacker keeps the ep move.
+out=$(run_uci "$ENGINE" "$VARIANTS" crush-chess <<'UCI'
+position fen 8/1p6/4k3/P7/8/3PK3/8/8 b - - 0 10 moves b7b5
+d
+legal
+UCI
+)
+assert_contains_literal "$out" "Fen: ********/*6*/*3k2*/*p5*/*6*/*2PK2*/*6*/******** w - - 0 11"
+played_key=$(echo "$out" | sed -n 's/^Key: //p' | tail -n1)
+out=$(run_uci "$ENGINE" "$VARIANTS" crush-chess <<'UCI'
+position fen ********/*6*/*3k2*/*p5*/*6*/*2PK2*/*6*/******** w - - 0 11
+d
+UCI
+)
+reload_key=$(echo "$out" | sed -n 's/^Key: //p' | tail -n1)
+[[ -n "$played_key" && "$played_key" == "$reload_key" ]]
+
+out=$(run_uci "$ENGINE" "$VARIANTS" crush-chess <<'UCI'
+position fen 8/1p6/4k3/P1P5/8/3PK3/8/8 b - - 0 10 moves b7b5
+d
+legal
+UCI
+)
+assert_contains_literal "$out" "Fen: ********/*6*/*3k2*/*pP4*/*6*/*2PK2*/*6*/******** w - b6 0 11"
+assert_contains_literal "$out" "c5b6"
+
 # A direct royal capture ends the game before the collapse, so the winning
 # position keeps the surviving king and reloads with the same result.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-fast <<'UCI'
@@ -559,6 +668,32 @@ UCI
 )
 assert_contains_literal "$out" "info string adjudication reason game_end result cp 0 side_to_move white"
 assert_contains_literal "$out" "bestmove (none)"
+
+# Terminal captured royals are not moved into a hand under either capture
+# recipient, so serialization validates and reloads as the same terminal loss.
+for drop_variant in crush-drops crush-drops-owner; do
+  out=$(run_uci "$ENGINE" "$FSX_TMP_INI" "$drop_variant" <<'UCI'
+setoption name Verbosity value 2
+position fen 8/8/4k3/4R3/8/4K3/8/8[] w - - 0 1 moves e5e6
+d
+isready
+go depth 1
+UCI
+)
+  assert_contains_literal "$out" "Fen: 8/8/4R3/8/8/4K3/8/8[] b - - 0 1"
+  assert_contains_literal "$out" "info string adjudication reason game_end result mate 0 side_to_move black"
+  assert_contains_literal "$out" "bestmove (none)"
+
+  out=$(run_uci "$ENGINE" "$FSX_TMP_INI" "$drop_variant" <<'UCI'
+setoption name Verbosity value 2
+position fen 8/8/4R3/8/8/4K3/8/8[] b - - 0 1
+isready
+go depth 1
+UCI
+)
+  assert_contains_literal "$out" "info string adjudication reason game_end result mate 0 side_to_move black"
+  assert_contains_literal "$out" "bestmove (none)"
+done
 
 # Crush variants must be king-extinction-only and avoid incompatible rules.
 bad_ini=$(mktemp)
@@ -647,6 +782,25 @@ extinctionPieceTypes = k
 extinctionClaim = true
 startFen = k7/8/8/8/8/8/4r3/7K b - - 0 1
 
+[crush-history:chess]
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = kq
+extinctionAllPieceTypes = false
+extinctionMustAppear = q
+
+[crush-history-kingless:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = q
+extinctionMustAppear = q
+startFen = k7/8/8/8/8/8/8/4Q3 w - - 0 1
+
 [crush-limit-no-turns:chess]
 crushLimit = 2
 
@@ -689,6 +843,9 @@ assert_contains_literal "$check_out" "Variant 'crush-must-royal' has invalid con
 assert_contains_literal "$check_out" "Variant 'crush-must-all' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushTurns is incompatible with extinctionClaim."
 assert_contains_literal "$check_out" "Variant 'crush-claim' has invalid configuration. Skipping."
+assert_contains_literal "$check_out" "Variant 'crush-history' has invalid configuration. Skipping."
+assert_contains_literal "$check_out" "crushTurns is incompatible with extinctionMustAppear."
+assert_contains_literal "$check_out" "Variant 'crush-history-kingless' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushLimit requires crushTurns > 0."
 assert_contains_literal "$check_out" "Variant 'crush-limit-no-turns' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushLimit must be non-negative."
