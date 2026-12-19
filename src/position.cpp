@@ -2204,7 +2204,42 @@ Position& Position::set(const Variant* v, const string& fenStr, bool isChess960,
                   epSquare += NORTH;
 #endif
 
-              if (valid_en_passant_square(epSquare, sideToMove))
+              // En passant square will be considered only if
+              // epSquare is within enPassantRegion and
+              // 1) variant has non-standard rules
+              // or
+              // 2)
+              // a) side to move have a pawn threatening epSquare
+              // b) there is an enemy pawn one or two (for triple steps) squares in front of epSquare
+              // c) there is no (non-wall) piece on epSquare or behind epSquare
+              Square gateBehind = pawn_step(epSquare, sideToMove, 1);
+              bool behindSquareAllowed = false;
+              if (is_ok(gateBehind) && file_of(gateBehind) <= max_file() && rank_of(gateBehind) <= max_rank())
+              {
+                  behindSquareAllowed = !((pieces(WHITE) | pieces(BLACK)) & gateBehind);
+                  if (!behindSquareAllowed)
+                  {
+                      PieceType forcedGate = forced_gating_type(~sideToMove, PAWN);
+                      behindSquareAllowed = forcedGate != NO_PIECE_TYPE
+                                         && piece_on(gateBehind) == make_piece(~sideToMove, forcedGate);
+                  }
+              }
+
+              Square front1 = pawn_step(epSquare, ~sideToMove, 1);
+              Square front2 = pawn_step(epSquare, ~sideToMove, 2);
+              bool front1_ok = is_ok(front1) && file_of(front1) <= max_file() && rank_of(front1) <= max_rank();
+              bool front2_ok = is_ok(front2) && file_of(front2) <= max_file() && rank_of(front2) <= max_rank();
+              bool jumpedEnPassant = potions_enabled() && (pieces(~sideToMove) & epSquare);
+
+              if (   (var->enPassantRegion[sideToMove] & epSquare)
+                  && !(st->holeSquares & epSquare)
+                  && (   !var->fastAttacks
+                      || (var->enPassantTypes[sideToMove] & ~piece_set(PAWN))
+                      || (   pawn_attacks_bb(~sideToMove, epSquare) & pieces(sideToMove, PAWN)
+                          && (   (front1_ok && (pieces(~sideToMove, PAWN) & front1))
+                              || (front2_ok && (pieces(~sideToMove, PAWN) & front2)))
+                          && (!((pieces(WHITE) | pieces(BLACK)) & epSquare) || jumpedEnPassant)
+                          && behindSquareAllowed)))
                   st->epSquares |= epSquare;
           }
       }
@@ -8602,11 +8637,6 @@ bool Position::apply_crush(Key& k) {
               k ^= Zobrist::castling[st->castlingRights];
           }
       }
-      if (st->epSquares & sq)
-      {
-          st->epSquares &= ~square_bb(sq);
-          k ^= Zobrist::enpassant[sq];
-      }
       st->wallSquares |= sq;
       byTypeBB[ALL_PIECES] |= sq;
       k ^= Zobrist::wall[sq];
@@ -10724,14 +10754,9 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
   }
 
   // En passant rights describe the pawn-like mover that just completed the
-  // extended step.  Later effects may remove or replace that piece, so do not
-  // leave a right pointing at a square whose mover no longer exists.
-  // The reset above means any remaining rights were created by this move.
-  if (st->epSquares && (piece_on(to) != pc || (st->bycatchSquares & to)))
-  {
-      while (st->epSquares)
-          k ^= Zobrist::enpassant[pop_lsb(st->epSquares)];
-  }
+  // extended step. Later effects may remove/replace the mover, block the EP
+  // square, or remove the last attacking pawn, so revalidate before hashing.
+  revalidate_ep_squares(k, them, to, pc);
 
   if (var->orientedPieceTypes && !gating())
   {
@@ -10863,23 +10888,7 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
           const Key oldPieceStateKey = st->pieceStateKey;
           if (apply_crush(st->key))
           {
-              if (st->epSquares)
-              {
-                  Bitboard kept = 0;
-                  const bool keepEp = piece_on(to) == pc;
-                  const bool pawnOnlyEp = !(var->enPassantTypes[sideToMove] & ~piece_set(PAWN));
-                  while (st->epSquares)
-                  {
-                      Square epSquare = pop_lsb(st->epSquares);
-                      const bool hasEpAttacker = !pawnOnlyEp
-                          || bool(pawn_attacks_bb(~sideToMove, epSquare) & pieces(sideToMove, PAWN));
-                      if (keepEp && hasEpAttacker && valid_en_passant_square(epSquare, sideToMove))
-                          kept |= square_bb(epSquare);
-                      else
-                          st->key ^= Zobrist::enpassant[epSquare];
-                  }
-                  st->epSquares = kept;
-              }
+              revalidate_ep_squares(st->key, sideToMove, to, pc);
               if (var->orientedPieceTypes && !gating())
               {
 #ifndef NDEBUG
@@ -12281,40 +12290,37 @@ bool Position::sole_pseudo_royal_mated() const {
   return true;
 }
 
-bool Position::valid_en_passant_square(Square epSquare, Color stm) const {
-  if (epSquare == SQ_NONE
-      || !(var->enPassantRegion[stm] & epSquare)
-      || (st->holeSquares & epSquare))
-      return false;
+void Position::revalidate_ep_squares(Key& k, Color stm, Square to, Piece pc) {
+  if (!st->epSquares)
+      return;
 
-  // Non-standard en passant rules do not require the usual pawn geometry.
-  if (!var->fastAttacks || (var->enPassantTypes[stm] & ~piece_set(PAWN)))
-      return true;
-
-  Square gateBehind = pawn_step(epSquare, stm, 1);
-  bool behindSquareAllowed = false;
-  if (is_ok(gateBehind) && file_of(gateBehind) <= max_file() && rank_of(gateBehind) <= max_rank())
+  if (piece_on(to) != pc || (st->bycatchSquares & to))
   {
-      behindSquareAllowed = !((pieces(WHITE) | pieces(BLACK)) & gateBehind);
-      if (!behindSquareAllowed)
-      {
-          PieceType forcedGate = forced_gating_type(~stm, PAWN);
-          behindSquareAllowed = forcedGate != NO_PIECE_TYPE
-                             && piece_on(gateBehind) == make_piece(~stm, forcedGate);
-      }
+      while (st->epSquares)
+          k ^= Zobrist::enpassant[pop_lsb(st->epSquares)];
+      return;
   }
 
-  Square front1 = pawn_step(epSquare, ~stm, 1);
-  Square front2 = pawn_step(epSquare, ~stm, 2);
-  bool front1_ok = is_ok(front1) && file_of(front1) <= max_file() && rank_of(front1) <= max_rank();
-  bool front2_ok = is_ok(front2) && file_of(front2) <= max_file() && rank_of(front2) <= max_rank();
-  bool jumpedEnPassant = potions_enabled() && (pieces(~stm) & epSquare);
-
-  return (pawn_attacks_bb(~stm, epSquare) & pieces(stm, PAWN))
-      && ((front1_ok && (pieces(~stm, PAWN) & front1))
-          || (front2_ok && (pieces(~stm, PAWN) & front2)))
-      && (!((pieces(WHITE) | pieces(BLACK)) & epSquare) || jumpedEnPassant)
-      && behindSquareAllowed;
+  const bool standardPawnEp = type_of(pc) == PAWN
+                           && !(var->enPassantTypes[stm] & ~piece_set(PAWN));
+  Bitboard kept = 0;
+  while (st->epSquares)
+  {
+      Square epSquare = pop_lsb(st->epSquares);
+      const bool squareBlocked = bool((st->wallSquares | st->deadSquares | st->holeSquares) & epSquare)
+                              || (standardPawnEp && var->fastAttacks
+                                  && ((pieces(WHITE) | pieces(BLACK)) & epSquare)
+                                  && !(potions_enabled() && (pieces(~stm) & epSquare)));
+      const bool hasAttacker = !standardPawnEp
+          || bool((topology_wraps() ? attacks_from(~stm, PAWN, epSquare)
+                                    : pawn_attacks_bb(~stm, epSquare))
+                  & pieces(stm, PAWN));
+      if (!squareBlocked && hasAttacker)
+          kept |= square_bb(epSquare);
+      else
+          k ^= Zobrist::enpassant[epSquare];
+  }
+  st->epSquares = kept;
 }
 
 bool Position::extinction_met(Color c, Color claimSide) const {

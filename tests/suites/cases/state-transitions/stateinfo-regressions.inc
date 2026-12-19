@@ -280,6 +280,9 @@ extinctionSimulValue = draw
 [test-blast-simul-win:nocheckatomic]
 extinctionAllPieceTypes = false
 extinctionSimulValue = win
+
+[test-surround-ep:chess]
+surroundCaptureOpposite = true
 )ini");
     variants.parse_istream<false>(ss);
 }
@@ -1513,6 +1516,23 @@ static void test_crush_review_regressions() {
         assert(pos.see_ge(blastMove, Value(1)));
         pos.do_move(blastMove, next);
         assert(pos.is_immediate_game_end(res) && res == mated_in(0));
+    }
+
+    // Any post-move effect that removes the only en passant attacker (here a
+    // custodial capture on c5) must clear the EP right and its Zobrist term.
+    {
+        Position pos, reload;
+        StateInfo root{}, next{}, reloadState{};
+        pos.set(variants.get("test-surround-ep"),
+                "4k3/1p6/8/2Pr4/8/8/8/4K3 b - - 0 1", false, &root, nullptr);
+        const Move m = make<NORMAL>(SQ_B7, SQ_B5);
+        assert(pos.legal(m));
+        pos.do_move(m, next);
+        assert(pos.ep_squares() == Bitboard(0));
+        assert(pos.piece_on(SQ_C5) == NO_PIECE);
+        const std::string fenAfter = pos.fen();
+        reload.set(variants.get("test-surround-ep"), fenAfter, false, &reloadState, nullptr);
+        assert(pos.key() == reload.key());
     }
 }
 
