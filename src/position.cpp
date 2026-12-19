@@ -10872,9 +10872,7 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
                   {
                       Square epSquare = pop_lsb(st->epSquares);
                       const bool hasEpAttacker = !pawnOnlyEp
-                          || bool((topology_wraps() ? attacks_from(~sideToMove, PAWN, epSquare)
-                                                    : pawn_attacks_bb(~sideToMove, epSquare))
-                                  & pieces(sideToMove, PAWN));
+                          || bool(pawn_attacks_bb(~sideToMove, epSquare) & pieces(sideToMove, PAWN));
                       if (keepEp && hasEpAttacker && valid_en_passant_square(epSquare, sideToMove))
                           kept |= square_bb(epSquare);
                       else
