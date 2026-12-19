@@ -1254,6 +1254,10 @@ private:
   bool sole_pseudo_royal_mated() const;
   bool is_direct_royal_capture(const ReversiblePieceOnSquare& victim) const;
   bool extinction_met(Color c, Color claimSide) const;
+  bool flag_game_end(Value& result, int ply, Color stm) const;
+  bool castling_win_game_end(Value& result, int ply, Color stm) const;
+  bool points_game_end(Value& result, int ply, Color stm) const;
+  bool connection_game_end(Value& result, int ply, Color stm) const;
   bool lion_capture_legal(Move m, const detail::TwoLegPath& twoLegInfo, bool isCapture) const;
   Bitboard attackers_to_base(Square s, Bitboard occupied, Color c, Bitboard janggiCannons) const;
   Bitboard attackers_to_base(Square s, Bitboard occupied, Color c, Bitboard janggiCannons,

@@ -1448,7 +1448,7 @@ inline Validation check_number_of_kings(const std::string& fenBoard, const std::
         std::cerr << "Invalid number of black kings. Maximum: 1. Given: " << nbBlackKings << std::endl;
         return NOK;
     }
-    const bool capturableKing = v->allowChecks && (v->pseudoRoyalTypes & KING);
+    const bool capturableKing = v->allowChecks && ((v->pseudoRoyalTypes & KING) || v->crushTurns > 0);
     if (!capturableKing && nbWhiteKings != nbWhiteKingsStart)
     {
         std::cerr << "Invalid number of white kings. Expected: " << nbWhiteKingsStart << ". Given: " << nbWhiteKings << std::endl;

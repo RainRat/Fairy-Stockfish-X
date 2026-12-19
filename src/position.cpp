@@ -972,7 +972,7 @@ namespace {
 
   inline void xor_crush_phase(Key& key, int ply, int crushTurns, int crushLimit) {
       if (crush_active_at(ply, crushTurns, crushLimit))
-          key ^= make_key(uint64_t(ply % (2 * crushTurns)) + (uint64_t(1) << 32));
+          key ^= make_key(uint64_t(ply % (2 * crushTurns)) + (uint64_t(1) << 63));
   }
 
   // Fixed FEN square spelling ("a1" style, 1-based decimal rank) independent
@@ -6614,11 +6614,16 @@ bool Position::legal_without_mate_only_probe(Move m) const {
       if (violates_same_player_board_repetition(m))
           return false;
 
+      const bool crushCollapse = var->crushTurns > 0 && crush_due_next();
       StateInfo nextState;
       SimulatedMoveGuard clearSimulation(*this, MOVE_NONE);
       ScopedProbeMove probe(*this, m, nextState);
       Square probeRoyal = royal_square(us);
-      if (hasRoyal && probeRoyal == SQ_NONE)
+      const bool royalCrushed = hasRoyal
+          && bool(st->wallSquares & square_bb(royalSquare))
+          && piece_on(royalSquare) == NO_PIECE;
+      if (hasRoyal && probeRoyal == SQ_NONE
+          && !(allow_checks() && crushCollapse && royalCrushed))
           return false;
       if (!allow_checks() && probeRoyal != SQ_NONE
           && attackers_to_king(probeRoyal, pieces(), ~us))
@@ -6677,11 +6682,16 @@ bool Position::legal_without_mate_only_probe(Move m) const {
               return false;
       }
 
+      const bool crushCollapse = var->crushTurns > 0 && crush_due_next();
       StateInfo nextState;
       SimulatedMoveGuard clearSimulation(*this, MOVE_NONE);
       ScopedProbeMove probe(*this, m, nextState);
       Square probeRoyal = royal_square(us);
-      if (hasRoyal && probeRoyal == SQ_NONE)
+      const bool royalCrushed = hasRoyal
+          && bool(st->wallSquares & square_bb(royalSquare))
+          && piece_on(royalSquare) == NO_PIECE;
+      if (hasRoyal && probeRoyal == SQ_NONE
+          && !(allow_checks() && crushCollapse && royalCrushed))
           return false;
       if (!allow_checks() && probeRoyal != SQ_NONE && attackers_to_king(probeRoyal, them))
           return false;
@@ -7937,6 +7947,7 @@ bool Position::gives_check(Move m) const {
   if (!in_gives_check_cross_check)
   {
       PotionContext potCtx = setup_potion_context(m, sideToMove);
+      const bool crushCollapse = var->crushTurns > 0 && crush_due_next();
 
       const bool isComplex = is_clone_move(m)
                          || (potCtx.potion != Variant::POTION_TYPE_NB)
@@ -7960,7 +7971,7 @@ bool Position::gives_check(Move m) const {
                          || var->blastPassiveTypes
                          || var->blastPromotion
                          || gravity() != NO_GRAVITY
-                         || (var->crushTurns > 0 && crush_due_next())
+                         || crushCollapse
                          || var->removeConnectN
                          || var->surroundCaptureOpposite
                          || var->surroundCaptureIntervene
@@ -8002,6 +8013,7 @@ bool Position::gives_check(Move m) const {
           else if (royalSq == SQ_NONE)
               royalSq = square<KING>(~sideToMove);
 
+          const Piece moverBeforeProbe = moved_piece(m);
           StateInfo nextState;
           // The reference must probe the committed position, even under an outer simulation.
           SimulatedMoveGuard clearSimulation(*this, MOVE_NONE);
@@ -8009,15 +8021,23 @@ bool Position::gives_check(Move m) const {
           bool slowResult = is_clone_move(m)
                          ? bool(checkers())
                          : (bool(evasion_checkers()) || (laser_game() && royalSq != SQ_NONE && piece_on(royalSq) == NO_PIECE));
-          if (var->crushTurns > 0 && crush_due_next())
+          if (crushCollapse)
           {
-              if (!allow_checks())
-                  slowResult = bool(evasion_checkers()) || bool(checkers());
+              if (!is_pass(m) && moverBeforeProbe == NO_PIECE)
+                  slowResult = false;
               else
               {
-                  Square probeRoyalSq = royal_square(sideToMove);
-                  slowResult = probeRoyalSq != SQ_NONE && piece_on(probeRoyalSq) != NO_PIECE
-                            && bool(attackers_to_king(probeRoyalSq, ~sideToMove));
+                  Value probeResult = VALUE_NONE;
+                  if (is_immediate_game_end(probeResult))
+                      slowResult = false;
+                  else if (!allow_checks())
+                      slowResult = bool(evasion_checkers()) || bool(checkers());
+                  else
+                  {
+                      Square probeRoyalSq = royal_square(sideToMove);
+                      slowResult = probeRoyalSq != SQ_NONE && piece_on(probeRoyalSq) != NO_PIECE
+                                && bool(attackers_to_king(probeRoyalSq, ~sideToMove));
+                  }
               }
           }
 
@@ -8041,18 +8061,16 @@ bool Position::gives_check_impl(Move m) const {
       ScopedProbeMove probe(*this, m, nextState);
       return bool(evasion_checkers()) || bool(checkers());
   }
-  if (is_pass(m))
-      return false;
   Piece mover = moved_piece(m);
   // Setup/pass-style pseudo-legal moves can exist without a board mover.
-  if (mover == NO_PIECE)
-      return false;
-
-  if (var->crushTurns > 0 && crush_due_next())
+  if (var->crushTurns > 0 && crush_due_next() && (is_pass(m) || mover != NO_PIECE))
   {
       StateInfo nextState;
       SimulatedMoveGuard clearSimulation(*this, MOVE_NONE);
       ScopedProbeMove probe(*this, m, nextState);
+      Value probeResult = VALUE_NONE;
+      if (is_immediate_game_end(probeResult))
+          return false;
       if (!allow_checks())
           return bool(evasion_checkers()) || bool(checkers());
       Square royalSq = royal_square(sideToMove);
@@ -8060,6 +8078,10 @@ bool Position::gives_check_impl(Move m) const {
           return false;
       return bool(attackers_to_king(royalSq, ~sideToMove));
   }
+  if (is_pass(m))
+      return false;
+  if (mover == NO_PIECE)
+      return false;
 
   Square from = from_sq(m);
   Square to = to_sq(m);
@@ -10787,13 +10809,35 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
                                     && count_with_hand(BLACK, KING) > 0);
       const bool extinctionTriggered = extinction_met(WHITE, them)
                                     || extinction_met(BLACK, them);
+      const int crushPeriod = 2 * var->crushTurns;
+      const bool crushScheduled = gamePly > 0 && gamePly % crushPeriod == 0
+                               && (var->crushLimit <= 0 || gamePly / crushPeriod <= var->crushLimit);
+      bool otherImmediateWin = false;
+      if (crushScheduled
+          && (var->flagRegion.get(WHITE) || var->flagRegion.get(BLACK)
+              || var->castlingWins
+              || (points_counting() && points_goal() > 0)
+              || var->hasConnectionAdjudication
+              || var->adjudicateFullBoard))
+      {
+          Value preResult = VALUE_NONE;
+          const Color savedSide = sideToMove;
+          sideToMove = them;
+          otherImmediateWin = flag_game_end(preResult, 0, them)
+                           || castling_win_game_end(preResult, 0, them)
+                           || points_game_end(preResult, 0, them)
+                           || connection_game_end(preResult, 0, them)
+                           || (var->adjudicateFullBoard && !(~pieces() & board_bb()));
+          sideToMove = savedSide;
+      }
       if (   !is_direct_royal_capture(st->captured)
           && !is_direct_royal_capture(st->extraCaptured)
           && !extinctionTriggered
+          && !otherImmediateWin
           && crushKingsAlive
           && apply_crush(k))
       {
-          if (forced_jump_continuation() && st->forcedJumpHasFollowup)
+          if (forced_jump_continuation() && st->forcedJumpSquare != SQ_NONE)
           {
               const Piece fp = piece_on(st->forcedJumpSquare);
               st->forcedJumpHasFollowup = fp != NO_PIECE
@@ -10959,15 +11003,30 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
 
   if (counting_rule())
   {
+      auto crushedPiece = [&](Color c, PieceType pt) {
+          for (int i = 0; i < st->crushedCount; ++i)
+          {
+              const Piece crushed = st->crushedPieceStates[i].piece();
+              if (color_of(crushed) == c && type_of(crushed) == pt)
+                  return true;
+          }
+          return false;
+      };
+      auto crushedColor = [&](Color c) {
+          for (int i = 0; i < st->crushedCount; ++i)
+              if (color_of(st->crushedPieceStates[i].piece()) == c)
+                  return true;
+          return false;
+      };
       if (counting_rule() != ASEAN_COUNTING
-          && (type_of(captured) == PAWN || type_of(secondaryCaptured) == PAWN || st->crushedCount > 0)
+          && (type_of(captured) == PAWN || type_of(secondaryCaptured) == PAWN || crushedPiece(sideToMove, PAWN))
           && count<ALL_PIECES>(~sideToMove) == 1 && !count<PAWN>() && count_limit(~sideToMove))
       {
           st->countingLimit = 2 * count_limit(~sideToMove);
           st->countingPly = 2 * count<ALL_PIECES>() - 1;
       }
 
-      if ((!st->countingLimit || ((directCapture || is_promotion_move(m) || st->crushedCount > 0) && count<ALL_PIECES>(sideToMove) == 1)) && count_limit(sideToMove))
+      if ((!st->countingLimit || ((directCapture || is_promotion_move(m) || crushedColor(sideToMove)) && count<ALL_PIECES>(sideToMove) == 1)) && count_limit(sideToMove))
       {
           st->countingLimit = 2 * count_limit(sideToMove);
           st->countingPly = counting_rule() == ASEAN_COUNTING || count<ALL_PIECES>(sideToMove) > 1 ? 0 : 2 * count<ALL_PIECES>();
@@ -12341,221 +12400,7 @@ bool Position::extinction_met(Color c, Color claimSide) const {
   return sawEligibleType && (extinction_all_piece_types(c) ? allTypesExtinct : anyTypeExtinct);
 }
 
-/// Position::is_immediate_game_end() tests whether the position ends the game
-/// immediately by a variant rule, i.e., there are no more legal moves.
-/// It does not detect stalemates.
-
-bool Position::is_immediate_game_end(Value& result, int ply) const {
-
-  // Direct royal capture ends the game immediately in capture-the-royal flows.
-  // Some variants (e.g. Xiangqi/Janggi) use king_type() as movement semantics
-  // while the actual royal piece on board remains KING, so avoid treating
-  // non-royal king_type captures (e.g. advisors) as immediate game end.
-  // Two-leg moves can capture on the bend (st->extraCaptured) as well as the
-  // destination (st->captured): a physical royal on either victim square ends
-  // the game, e.g. an igui (from -> king -> from) or hit-and-run royal capture.
-  for (int victimIdx = 0; victimIdx < 2; ++victimIdx)
-  {
-      const ReversiblePieceOnSquare& victim =
-          victimIdx == 0 ? st->captured : st->extraCaptured;
-      if (!is_direct_royal_capture(victim))
-          continue;
-      Color capturedColor = color_of(victim.piece.piece);
-      result = capturedColor == sideToMove ? mated_in(ply) : mate_in(ply);
-      return true;
-  }
-
-  // Laser destruction of a royal KING also ends the game immediately.
-  // fire_laser() records destroyed pieces in bycatchSquares/bycatchPieces,
-  // not in st->captured/extraCaptured. Transformed (stacked) or blast-promoted
-  // pieces keep a live piece on the square and are excluded.
-  if (laser_game())
-  {
-      bool destroyedRoyal[COLOR_NB] = { false, false };
-      Bitboard destroyed = st->bycatchSquares
-                         & ~(st->laserTransformedSquares | st->blastPromotedSquares);
-      while (destroyed)
-      {
-          Square sq = pop_lsb(destroyed);
-          Piece bpc = st->bycatchPieces[sq].piece();
-          if (bpc == NO_PIECE)
-              continue;
-          PieceType destroyedType = type_of(bpc);
-          Color destroyedColor = color_of(bpc);
-          bool isRoyal = destroyedType == KING
-                      && !(pseudo_royal_types() & piece_set(KING));
-          if (!isRoyal && !(pseudo_royal_types() & piece_set(destroyedType))
-              && king_type() != NO_PIECE_TYPE && destroyedType == king_type())
-          {
-              const bool usesPhysicalKings = count(WHITE, KING) + count(BLACK, KING) > 0;
-              isRoyal = !usesPhysicalKings || count(destroyedColor, KING) == 0;
-          }
-          if (isRoyal)
-              destroyedRoyal[destroyedColor] = true;
-      }
-      if (destroyedRoyal[WHITE] && destroyedRoyal[BLACK])
-      {
-          result = VALUE_DRAW;
-          return true;
-      }
-      if (destroyedRoyal[WHITE] || destroyedRoyal[BLACK])
-      {
-          result = destroyedRoyal[sideToMove] ? mated_in(ply) : mate_in(ply);
-          return true;
-      }
-  }
-
-  // Pseudo-royal loss
-  // Some variants transfer royal status across a family of piece types.
-  // If a special capture removes the current pseudo-royal, the game ends
-  // immediately only once the side has no remaining candidate pieces that can
-  // still become pseudo-royal later in the game.
-  if (pseudo_royal_value() != VALUE_NONE)
-      for (Color c : { ~sideToMove, sideToMove })
-          if (!(st->pseudoRoyals & pieces(c)) && popcount(pieces(c) & st->pseudoRoyalCandidates) == 0)
-          {
-              result = c == sideToMove ? pseudo_royal_value(ply) : -pseudo_royal_value(ply);
-              return true;
-          }
-
-  // Sole-royal mate for no-check royal games (Chu/Dai Shogi): the sole
-  // remaining royal is attacked and no legal reply saves it. Unrelated
-  // moves elsewhere do not defeat mate.
-  if (sole_pseudo_royal_mated())
-  {
-      result = pseudo_royal_value(ply);
-      return true;
-  }
-
-  // Baring is checked only at material exhaustion: one side has no live
-  // non-royal pieces and the other has exactly one. A promoted exempt piece
-  // qualifies; dead pieces on their final rank do not.
-  if (var->bareKingRule)
-  {
-      // A shogi knight is intrinsically immobile on the last two ranks, all
-      // other dead types on the final rank.
-      auto bare_king_dead = [&](Color c, PieceType pt, Square sq) {
-          if (!(var->bareKingDeadTypes & piece_set(pt)))
-              return false;
-          Rank r = relative_rank(c, sq, max_rank());
-          if (pt == SHOGI_KNIGHT)
-              return r == max_rank() || r == max_rank() - 1;
-          return r == max_rank();
-      };
-      auto active_material = [&](Color c) {
-          Bitboard material = pieces(c) & ~st->pseudoRoyals;
-          int count = 0;
-          while (material)
-          {
-              Square sq = pop_lsb(material);
-              PieceType pt = type_of(piece_on(sq));
-              if (bare_king_dead(c, pt, sq))
-                  continue;
-              ++count;
-          }
-          return count;
-      };
-      auto qualifying_material = [&](Color c) {
-          Bitboard material = pieces(c) & ~st->pseudoRoyals;
-          Bitboard qualifying = 0;
-          while (material)
-          {
-              Square sq = pop_lsb(material);
-              PieceType pt = type_of(piece_on(sq));
-              if (bare_king_dead(c, pt, sq))
-                  continue;
-              if (is_promoted(sq) || !(var->bareKingExemptTypes & piece_set(pt)))
-                  qualifying |= square_bb(sq);
-          }
-          return qualifying;
-      };
-
-      Color bare = sideToMove;
-      Color other = ~bare;
-      Bitboard bareRoyals = st->pseudoRoyals & pieces(bare);
-      Bitboard otherRoyals = st->pseudoRoyals & pieces(other);
-      Bitboard qualifying = qualifying_material(other);
-      if (popcount(bareRoyals) == 1 && popcount(otherRoyals) == 1
-          && active_material(bare) == 0 && active_material(other) == 1
-          && popcount(qualifying) == 1)
-      {
-          // Chu/Dai permit moving while in check, so a royal's attack map is
-          // sufficient here and avoids generating moves during adjudication.
-          // Lion captures are the exception: a protected distant Lion or a
-          // trade-blocked retaliation attacks but cannot legally capture, so
-          // fall back to a legal-move search when Lions are involved.
-          bool canCaptureExtra = false;
-          bool canCaptureRoyal = false;
-          Square bareSq = lsb(bareRoyals);
-          Square extraSq = lsb(qualifying);
-          Square otherRoyalSq = lsb(otherRoyals);
-          Piece barePiece = piece_on(bareSq);
-          Piece extraPiece = piece_on(extraSq);
-          Piece otherRoyalPiece = piece_on(otherRoyalSq);
-          bool lionInvolved = var->lionCapturingRule
-                           && (((barePiece != NO_PIECE
-                                 && (var->lionMoveTypes & piece_set(type_of(barePiece))))
-                                || (extraPiece != NO_PIECE
-                                    && (var->lionMoveTypes & piece_set(type_of(extraPiece))))
-                                || (otherRoyalPiece != NO_PIECE
-                                    && (var->lionMoveTypes
-                                        & piece_set(type_of(otherRoyalPiece))))));
-          if (!lionInvolved)
-          {
-              canCaptureExtra = attackers_to(extraSq, pieces(), bare) & bareRoyals;
-              canCaptureRoyal = attackers_to(otherRoyalSq, pieces(), bare) & bareRoyals;
-          }
-          else
-          {
-              // LEGAL would re-enter this adjudication before generating moves.
-              for (const auto& m : MoveList<NON_EVASIONS>(*this))
-                  if (from_sq(m) == bareSq && legal(m) && !virtual_drop(m))
-                  {
-                      Bitboard caps = is_two_leg(m) ? capture_squares(m)
-                                                   : (capture(m) ? square_bb(capture_square(m))
-                                                                 : Bitboard(0));
-                      canCaptureExtra |= bool(caps & extraSq);
-                      canCaptureRoyal |= bool(caps & otherRoyalSq);
-                      if (canCaptureExtra && canCaptureRoyal)
-                          break;
-                  }
-          }
-          if (canCaptureRoyal)
-              return false;
-          if (canCaptureExtra)
-          {
-              result = VALUE_DRAW;
-              return true;
-          }
-          result = mated_in(ply);
-          return true;
-      }
-  }
-
-  // Crush Chess: if both sides meet their extinction condition in the same
-  // perimeter collapse, adjudicate as a draw rather than by extinction-loop order.
-  if (var->crushTurns > 0 && st->crushedCount > 0
-      && extinction_met(WHITE, sideToMove) && extinction_met(BLACK, sideToMove)
-      && var->extinctionValue.get(WHITE) == var->extinctionValue.get(BLACK))
-  {
-      result = VALUE_DRAW;
-      return true;
-  }
-
-  // Extinction
-  // Extinction does not apply for pseudo-royal pieces in normal capture rules,
-  // because they cannot be captured directly.
-  if (var->extinctionValue.get(WHITE) != VALUE_NONE || var->extinctionValue.get(BLACK) != VALUE_NONE)
-  {
-      for (Color c : { ~sideToMove, sideToMove })
-      {
-          if (extinction_met(c, sideToMove))
-          {
-              result = c == sideToMove ? extinction_value(c, ply) : -extinction_value(c, ply);
-              return true;
-          }
-      }
-  }
+bool Position::flag_game_end(Value& result, int ply, Color stm) const {
   // Capture-the-flag results are based on the current board: with flagPieceSafe,
   // an unsafe flag is not a win, but can become one after the opponent's move.
   // This matches Dobutsu's rule that Try wins only when the Lion cannot be
@@ -12570,25 +12415,25 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
   }
   // With flagMove, the side that reached the goal must remain eligible after
   // the opponent's extra move. flag_reached() applies flagPieceSafe here too.
-  if ((flag_move() || var->flagPieceSafe) && flag_reached(sideToMove))
+  if ((flag_move() || var->flagPieceSafe) && flag_reached(stm))
   {
-      result = sideToMove == WHITE && flag_reached(BLACK) ? VALUE_DRAW : mate_in(ply);
+      result = stm == WHITE && flag_reached(BLACK) ? VALUE_DRAW : mate_in(ply);
       return true;
   }
   // Without flagMove, a safe goal is an immediate win. With flagMove, only
   // retain the existing king-only shortcut for positions where the opponent
   // cannot legally reach their goal on the extra move (Racing Kings).
-  if (   (!flag_move() || (flag_piece_types(sideToMove) == piece_set(KING) && !allow_checks())) // king-only shortcut is invalid when kings are capturable
-       && flag_reached(~sideToMove))
+  if (   (!flag_move() || (flag_piece_types(stm) == piece_set(KING) && !allow_checks())) // king-only shortcut is invalid when kings are capturable
+       && flag_reached(~stm))
   {
       bool gameEnd = true;
       // Check whether king can move to CTF zone (racing kings) to draw
-      if (   flag_move() && sideToMove == BLACK && !evasion_checkers() && count<KING>(sideToMove)
-          && (flag_region(sideToMove) & attacks_from(sideToMove, KING, square<KING>(sideToMove))))
+      if (   flag_move() && stm == BLACK && !evasion_checkers() && count<KING>(stm)
+          && (flag_region(stm) & attacks_from(stm, KING, square<KING>(stm))))
       {
-          assert(flag_piece_types(sideToMove) == piece_set(KING));
+          assert(flag_piece_types(stm) == piece_set(KING));
           for (const auto& m : MoveList<NON_EVASIONS>(*this))
-              if (type_of(moved_piece(m)) == KING && (flag_region(sideToMove) & to_sq(m)) && legal(m))
+              if (type_of(moved_piece(m)) == KING && (flag_region(stm) & to_sq(m)) && legal(m))
               {
                   gameEnd = false;
                   break;
@@ -12600,14 +12445,17 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
           return true;
       }
   }
+  return false;
+}
 
+bool Position::castling_win_game_end(Value& result, int ply, Color stm) const {
   // Castle chess
   if (var->castlingWins)
   {
       if (st->pliesFromNull > 0 && type_of(st->move) == CASTLING)
       {
           // check for victory first, because castling also removes castling rights.
-          CastlingRights justCastled = ~sideToMove & ((from_sq(st->move) < to_sq(st->move)) ? KING_SIDE : QUEEN_SIDE);
+          CastlingRights justCastled = ~stm & ((from_sq(st->move) < to_sq(st->move)) ? KING_SIDE : QUEEN_SIDE);
           if (var->castlingWins & justCastled)
           {
               result = mated_in(ply);
@@ -12616,48 +12464,31 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
       }
       // We check the opponent side first, because a rook capturing a rook could remove both sides castling rights,
       // which should likely be seen as losing, analogous to extinction rules.
-      for (Color c : { ~sideToMove, sideToMove })
+      for (Color c : { ~stm, stm })
           if ((c & var->castlingWins) && !(c & var->castlingWins & st->castlingRights))
           {
               // player permanently losing castling rights. either through moving a castling piece,
               // or having their rook captured.
-              result = c == sideToMove ? mated_in(ply) : mate_in(ply);
+              result = c == stm ? mated_in(ply) : mate_in(ply);
               return true;
           }
   }
+  return false;
+}
 
-  // nCheck
-  if (check_counting() && checks_remaining(~sideToMove) == 0)
-  {
-      result = mated_in(ply);
-      return true;
-  }
-
-  // Immediate n-move adjudication (e.g. FIDE 75-move rule)
-  if (   n_move_rule_immediate()
-      && st->rule50 > (2 * n_move_rule_immediate() - 1)
-      && (!evasion_checkers() || has_legal_move_ignoring_immediate_end()))
-  {
-      result = var->materialCounting ? convert_mate_value(material_counting_result(), ply) : VALUE_DRAW;
-      return true;
-  }
-
-  // Immediate n-fold adjudication (e.g. FIDE fivefold repetition)
-  if (n_fold_game_end(result, ply, n_fold_rule_immediate()))
-      return true;
-
+bool Position::points_game_end(Value& result, int ply, Color stm) const {
   if (points_counting() && points_goal() > 0)
   {
       //Handle the case where both players met the goal.
-      if (st->pointsCount[~sideToMove]>=points_goal() && st->pointsCount[sideToMove]>=points_goal())
+      if (st->pointsCount[~stm]>=points_goal() && st->pointsCount[stm]>=points_goal())
       {
-          if (st->pointsCount[~sideToMove] != st->pointsCount[sideToMove])
+          if (st->pointsCount[~stm] != st->pointsCount[stm])
           {
               if (var->pointsGoalSimulValueByMostPoints != VALUE_DRAW)
               {
                   // The most-points policy rules on ending, from the perspective of the player with most points.
                   result = convert_mate_value(
-                    st->pointsCount[~sideToMove] > st->pointsCount[sideToMove] ?
+                    st->pointsCount[~stm] > st->pointsCount[stm] ?
                     -var->pointsGoalSimulValueByMostPoints : var->pointsGoalSimulValueByMostPoints, ply);
                   return true;
               }
@@ -12672,20 +12503,23 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
           return true;
       }
       //Finally, rule on the simple cases.
-      if (st->pointsCount[~sideToMove]>=points_goal())
+      if (st->pointsCount[~stm]>=points_goal())
       {
           result = convert_mate_value(-var->pointsGoalValue, ply);
           return true;
       }
-      if (st->pointsCount[sideToMove]>=points_goal())
+      if (st->pointsCount[stm]>=points_goal())
       {
           result = convert_mate_value(var->pointsGoalValue, ply);
           return true;
       };
   };
+  return false;
+}
 
-  if (var->hasConnectionAdjudication)
-  {
+bool Position::connection_game_end(Value& result, int ply, Color stm) const {
+  if (!var->hasConnectionAdjudication)
+      return false;
   auto wrapped_step = [&](Square cur, Direction d, Square& next) {
       auto [dr, df] = decode_direction(d);
       return wrapped_destination_square(cur, df, dr, max_file(), max_rank(), wraps_files(), wraps_ranks(), next);
@@ -13143,10 +12977,10 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
       }
   }
 
-  bool prevMoverConnected = connection_met(~sideToMove);
+  bool prevMoverConnected = connection_met(~stm);
   if (var->connectNForfeit
-      && has_connect_n_line(~sideToMove, var->connectNForfeit)
-      && !has_connect_n_line(~sideToMove, connect_n()))
+      && has_connect_n_line(~stm, var->connectNForfeit)
+      && !has_connect_n_line(~stm, connect_n()))
   {
       result = convert_mate_value(VALUE_MATE, ply);
       return true;
@@ -13155,7 +12989,7 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
   // Variant::connectionMoverOnly), only the mover's side can have changed,
   // except at the initial position, which has no mover.
   bool stmConnected = (!var->connectionMoverOnly || st->pliesFromNull == 0)
-                      && connection_met(sideToMove);
+                      && connection_met(stm);
   if (prevMoverConnected && stmConnected)
   {
       if (var->connectGoalSimulValueByMover != VALUE_NONE)
@@ -13176,7 +13010,256 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
       result = convert_mate_value(connect_value(), ply);
       return true;
   }
+  return false;
+}
+
+/// Position::is_immediate_game_end() tests whether the position ends the game
+/// immediately by a variant rule, i.e., there are no more legal moves.
+/// It does not detect stalemates.
+
+bool Position::is_immediate_game_end(Value& result, int ply) const {
+
+  // Direct royal capture ends the game immediately in capture-the-royal flows.
+  // Some variants (e.g. Xiangqi/Janggi) use king_type() as movement semantics
+  // while the actual royal piece on board remains KING, so avoid treating
+  // non-royal king_type captures (e.g. advisors) as immediate game end.
+  // Two-leg moves can capture on the bend (st->extraCaptured) as well as the
+  // destination (st->captured): a physical royal on either victim square ends
+  // the game, e.g. an igui (from -> king -> from) or hit-and-run royal capture.
+  for (int victimIdx = 0; victimIdx < 2; ++victimIdx)
+  {
+      const ReversiblePieceOnSquare& victim =
+          victimIdx == 0 ? st->captured : st->extraCaptured;
+      if (!is_direct_royal_capture(victim))
+          continue;
+      Color capturedColor = color_of(victim.piece.piece);
+      result = capturedColor == sideToMove ? mated_in(ply) : mate_in(ply);
+      return true;
   }
+
+  // Laser destruction of a royal KING also ends the game immediately.
+  // fire_laser() records destroyed pieces in bycatchSquares/bycatchPieces,
+  // not in st->captured/extraCaptured. Transformed (stacked) or blast-promoted
+  // pieces keep a live piece on the square and are excluded.
+  if (laser_game())
+  {
+      bool destroyedRoyal[COLOR_NB] = { false, false };
+      Bitboard destroyed = st->bycatchSquares
+                         & ~(st->laserTransformedSquares | st->blastPromotedSquares);
+      while (destroyed)
+      {
+          Square sq = pop_lsb(destroyed);
+          Piece bpc = st->bycatchPieces[sq].piece();
+          if (bpc == NO_PIECE)
+              continue;
+          PieceType destroyedType = type_of(bpc);
+          Color destroyedColor = color_of(bpc);
+          bool isRoyal = destroyedType == KING
+                      && !(pseudo_royal_types() & piece_set(KING));
+          if (!isRoyal && !(pseudo_royal_types() & piece_set(destroyedType))
+              && king_type() != NO_PIECE_TYPE && destroyedType == king_type())
+          {
+              const bool usesPhysicalKings = count(WHITE, KING) + count(BLACK, KING) > 0;
+              isRoyal = !usesPhysicalKings || count(destroyedColor, KING) == 0;
+          }
+          if (isRoyal)
+              destroyedRoyal[destroyedColor] = true;
+      }
+      if (destroyedRoyal[WHITE] && destroyedRoyal[BLACK])
+      {
+          result = VALUE_DRAW;
+          return true;
+      }
+      if (destroyedRoyal[WHITE] || destroyedRoyal[BLACK])
+      {
+          result = destroyedRoyal[sideToMove] ? mated_in(ply) : mate_in(ply);
+          return true;
+      }
+  }
+
+  // Pseudo-royal loss
+  // Some variants transfer royal status across a family of piece types.
+  // If a special capture removes the current pseudo-royal, the game ends
+  // immediately only once the side has no remaining candidate pieces that can
+  // still become pseudo-royal later in the game.
+  if (pseudo_royal_value() != VALUE_NONE)
+      for (Color c : { ~sideToMove, sideToMove })
+          if (!(st->pseudoRoyals & pieces(c)) && popcount(pieces(c) & st->pseudoRoyalCandidates) == 0)
+          {
+              result = c == sideToMove ? pseudo_royal_value(ply) : -pseudo_royal_value(ply);
+              return true;
+          }
+
+  // Sole-royal mate for no-check royal games (Chu/Dai Shogi): the sole
+  // remaining royal is attacked and no legal reply saves it. Unrelated
+  // moves elsewhere do not defeat mate.
+  if (sole_pseudo_royal_mated())
+  {
+      result = pseudo_royal_value(ply);
+      return true;
+  }
+
+  // Baring is checked only at material exhaustion: one side has no live
+  // non-royal pieces and the other has exactly one. A promoted exempt piece
+  // qualifies; dead pieces on their final rank do not.
+  if (var->bareKingRule)
+  {
+      // A shogi knight is intrinsically immobile on the last two ranks, all
+      // other dead types on the final rank.
+      auto bare_king_dead = [&](Color c, PieceType pt, Square sq) {
+          if (!(var->bareKingDeadTypes & piece_set(pt)))
+              return false;
+          Rank r = relative_rank(c, sq, max_rank());
+          if (pt == SHOGI_KNIGHT)
+              return r == max_rank() || r == max_rank() - 1;
+          return r == max_rank();
+      };
+      auto active_material = [&](Color c) {
+          Bitboard material = pieces(c) & ~st->pseudoRoyals;
+          int count = 0;
+          while (material)
+          {
+              Square sq = pop_lsb(material);
+              PieceType pt = type_of(piece_on(sq));
+              if (bare_king_dead(c, pt, sq))
+                  continue;
+              ++count;
+          }
+          return count;
+      };
+      auto qualifying_material = [&](Color c) {
+          Bitboard material = pieces(c) & ~st->pseudoRoyals;
+          Bitboard qualifying = 0;
+          while (material)
+          {
+              Square sq = pop_lsb(material);
+              PieceType pt = type_of(piece_on(sq));
+              if (bare_king_dead(c, pt, sq))
+                  continue;
+              if (is_promoted(sq) || !(var->bareKingExemptTypes & piece_set(pt)))
+                  qualifying |= square_bb(sq);
+          }
+          return qualifying;
+      };
+
+      Color bare = sideToMove;
+      Color other = ~bare;
+      Bitboard bareRoyals = st->pseudoRoyals & pieces(bare);
+      Bitboard otherRoyals = st->pseudoRoyals & pieces(other);
+      Bitboard qualifying = qualifying_material(other);
+      if (popcount(bareRoyals) == 1 && popcount(otherRoyals) == 1
+          && active_material(bare) == 0 && active_material(other) == 1
+          && popcount(qualifying) == 1)
+      {
+          // Chu/Dai permit moving while in check, so a royal's attack map is
+          // sufficient here and avoids generating moves during adjudication.
+          // Lion captures are the exception: a protected distant Lion or a
+          // trade-blocked retaliation attacks but cannot legally capture, so
+          // fall back to a legal-move search when Lions are involved.
+          bool canCaptureExtra = false;
+          bool canCaptureRoyal = false;
+          Square bareSq = lsb(bareRoyals);
+          Square extraSq = lsb(qualifying);
+          Square otherRoyalSq = lsb(otherRoyals);
+          Piece barePiece = piece_on(bareSq);
+          Piece extraPiece = piece_on(extraSq);
+          Piece otherRoyalPiece = piece_on(otherRoyalSq);
+          bool lionInvolved = var->lionCapturingRule
+                           && (((barePiece != NO_PIECE
+                                 && (var->lionMoveTypes & piece_set(type_of(barePiece))))
+                                || (extraPiece != NO_PIECE
+                                    && (var->lionMoveTypes & piece_set(type_of(extraPiece))))
+                                || (otherRoyalPiece != NO_PIECE
+                                    && (var->lionMoveTypes
+                                        & piece_set(type_of(otherRoyalPiece))))));
+          if (!lionInvolved)
+          {
+              canCaptureExtra = attackers_to(extraSq, pieces(), bare) & bareRoyals;
+              canCaptureRoyal = attackers_to(otherRoyalSq, pieces(), bare) & bareRoyals;
+          }
+          else
+          {
+              // LEGAL would re-enter this adjudication before generating moves.
+              for (const auto& m : MoveList<NON_EVASIONS>(*this))
+                  if (from_sq(m) == bareSq && legal(m) && !virtual_drop(m))
+                  {
+                      Bitboard caps = is_two_leg(m) ? capture_squares(m)
+                                                   : (capture(m) ? square_bb(capture_square(m))
+                                                                 : Bitboard(0));
+                      canCaptureExtra |= bool(caps & extraSq);
+                      canCaptureRoyal |= bool(caps & otherRoyalSq);
+                      if (canCaptureExtra && canCaptureRoyal)
+                          break;
+                  }
+          }
+          if (canCaptureRoyal)
+              return false;
+          if (canCaptureExtra)
+          {
+              result = VALUE_DRAW;
+              return true;
+          }
+          result = mated_in(ply);
+          return true;
+      }
+  }
+
+  // Crush Chess: if both sides meet their extinction condition in the same
+  // perimeter collapse, adjudicate as a draw rather than by extinction-loop order.
+  if (var->crushTurns > 0 && bool(st->wallSquares)
+      && extinction_met(WHITE, sideToMove) && extinction_met(BLACK, sideToMove)
+      && var->extinctionValue.get(WHITE) == var->extinctionValue.get(BLACK))
+  {
+      result = VALUE_DRAW;
+      return true;
+  }
+
+  // Extinction
+  // Extinction does not apply for pseudo-royal pieces in normal capture rules,
+  // because they cannot be captured directly.
+  if (var->extinctionValue.get(WHITE) != VALUE_NONE || var->extinctionValue.get(BLACK) != VALUE_NONE)
+  {
+      for (Color c : { ~sideToMove, sideToMove })
+      {
+          if (extinction_met(c, sideToMove))
+          {
+              result = c == sideToMove ? extinction_value(c, ply) : -extinction_value(c, ply);
+              return true;
+          }
+      }
+  }
+  if (flag_game_end(result, ply, sideToMove))
+      return true;
+
+  if (castling_win_game_end(result, ply, sideToMove))
+      return true;
+
+  // nCheck
+  if (check_counting() && checks_remaining(~sideToMove) == 0)
+  {
+      result = mated_in(ply);
+      return true;
+  }
+
+  // Immediate n-move adjudication (e.g. FIDE 75-move rule)
+  if (   n_move_rule_immediate()
+      && st->rule50 > (2 * n_move_rule_immediate() - 1)
+      && (!evasion_checkers() || has_legal_move_ignoring_immediate_end()))
+  {
+      result = var->materialCounting ? convert_mate_value(material_counting_result(), ply) : VALUE_DRAW;
+      return true;
+  }
+
+  // Immediate n-fold adjudication (e.g. FIDE fivefold repetition)
+  if (n_fold_game_end(result, ply, n_fold_rule_immediate()))
+      return true;
+
+  if (points_game_end(result, ply, sideToMove))
+      return true;
+
+  if (connection_game_end(result, ply, sideToMove))
+      return true;
+
 
   // Check for bikjang rule (Janggi), double passing, or board running full
   if (   (st->pliesFromNull > 0 && ((st->bikjang && st->previous->bikjang) || ((st->pass && st->previous->pass) && var->doublePassEndsGame && !wall_or_move())))

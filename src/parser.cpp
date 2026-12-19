@@ -3485,6 +3485,12 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
                 std::cerr << "crushTurns is incompatible with pseudo-royal and anti-royal pieces." << std::endl;
             valid = false;
         }
+        if (v->extinctionClaim)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with extinctionClaim." << std::endl;
+            valid = false;
+        }
         // Kingless variants need no special adjudication setup. A variant with
         // a royal piece must use a royal-extinction loss setup so a crushed
         // royal ends the game instead of leaving a royal-check variant without it.
@@ -3498,11 +3504,16 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
                      ? targets == royalSet
                      : bool(targets & royalSet);
             };
+            const bool mustAppearBlocksRoyal = bool(v->extinctionMustAppear & (royalSet | piece_set(ALL_PIECES)));
             const bool kingExtinctionOnly =
                    v->allowChecks
-                && v->extinctionClaim == false
                 && v->extinctionValue.get(WHITE) == -VALUE_MATE
                 && v->extinctionValue.get(BLACK) == -VALUE_MATE
+                && v->extinctionPieceCount.get(WHITE) == 0
+                && v->extinctionPieceCount.get(BLACK) == 0
+                && v->extinctionOpponentPieceCount.get(WHITE) == 0
+                && v->extinctionOpponentPieceCount.get(BLACK) == 0
+                && !mustAppearBlocksRoyal
                 && coversRoyalExtinction(WHITE)
                 && coversRoyalExtinction(BLACK);
             if (!kingExtinctionOnly)
@@ -3510,6 +3521,7 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
                 if (DoCheck)
                     std::cerr << "crushTurns requires a king-extinction-only variant (allowChecks=true, "
                                  "extinctionValue=loss, extinctionPieceTypes covering the royal piece, "
+                                 "zero extinction counts, no royal/all-pieces extinctionMustAppear, "
                                  "and extinctionClaim=false)." << std::endl;
                 valid = false;
             }

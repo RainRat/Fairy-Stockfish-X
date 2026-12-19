@@ -763,6 +763,18 @@ class TestPublicAPI(unittest.TestCase):
                                       "firstRange": 0, "secondRange": 0}})
         self.assertEqual(json.loads(sf.variant_info("chess"))["movement"]["hookMoves"], {})
 
+        sf.load_variant_config(
+            "[variantinfocrush:chess]\n"
+            "crushTurns = 2\n"
+            "crushLimit = 3\n"
+            "allowChecks = true\n"
+            "extinctionValue = loss\n"
+            "extinctionPieceTypes = k\n"
+        )
+        crush = json.loads(sf.variant_info("variantinfocrush"))
+        self.assertEqual(crush["movement"]["crushTurns"], 2)
+        self.assertEqual(crush["movement"]["crushLimit"], 3)
+
         with self.assertRaisesRegex(ValueError, "Unknown variant"):
             sf.variant_info("does-not-exist")
 

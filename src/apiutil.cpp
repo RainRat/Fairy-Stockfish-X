@@ -352,6 +352,8 @@ std::string variant_info_json(const std::string& name) {
     field(movement, b, "pass", color_bools(v.pass[WHITE], v.pass[BLACK]));
     field(movement, b, "passOnStalemate", color_bools(v.passOnStalemate[WHITE], v.passOnStalemate[BLACK]));
     field(movement, b, "gravity", quote(gravity_name(v.gravity)));
+    field(movement, b, "crushTurns", std::to_string(v.crushTurns));
+    field(movement, b, "crushLimit", std::to_string(v.crushLimit));
     field(movement, b, "mustCapture", boolean(v.mustCapture));
     field(movement, b, "immobilityIllegal", boolean(v.immobilityIllegal));
     field(movement, b, "freezePieceTypes", piece_set_json(v.freezePieceTypes));

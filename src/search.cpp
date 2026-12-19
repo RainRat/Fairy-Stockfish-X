@@ -846,6 +846,7 @@ namespace {
     priorCapture       = pos.captured_piece();
     Color us           = pos.side_to_move();
     forcedAutoTurn     = pos.has_auto_move() && pos.auto_move_turn(us);
+    const bool crushPending = pos.crush_due_next();
     moveCount          = captureCount = quietCount = ss->moveCount = 0;
     bestValue          = -VALUE_INFINITE;
     maxValue           = VALUE_INFINITE;
@@ -1019,7 +1020,7 @@ namespace {
     CapturePieceToHistory& captureHistory = thisThread->captureHistory;
 
     // Step 6. Static evaluation of the position
-    if (ss->inCheck || forcedAutoTurn)
+    if (ss->inCheck || forcedAutoTurn || crushPending)
     {
         // Skip early pruning when in check
         ss->staticEval = eval = VALUE_NONE;
@@ -1337,7 +1338,8 @@ moves_loop: // When in check, search starts from here
       if (  !rootNode
           && (pos.non_pawn_material(us) || pos.count<ALL_PIECES>(us) == pos.count<PAWN>(us))
           && bestValue > VALUE_TB_LOSS_IN_MAX_PLY
-          && !forcedAutoTurn)
+          && !forcedAutoTurn
+          && !crushPending)
       {
           // Skip quiet moves if movecount exceeds our FutilityMoveCount threshold
           moveCountPruning = moveCount >= futility_move_count(improving, depth, pos);
@@ -1777,6 +1779,11 @@ moves_loop: // When in check, search starts from here
     // Check for maximum ply reached
     if (ss->ply >= MAX_PLY)
         return !ss->inCheck ? evaluate(pos) : VALUE_DRAW;
+
+    // A collapse due on the next ply changes material/king survival on every
+    // move, including quiet moves, so delegate to a full-width depth-1 search.
+    if (pos.crush_due_next())
+        return search<PvNode ? PV : NonPV>(pos, ss, alpha, beta, 1, false);
 
     // Safeguard against too deep recursions in quiescence search
     if (depth < DEPTH_QS_MAX && !ss->inCheck)

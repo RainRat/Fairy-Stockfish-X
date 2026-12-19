@@ -102,6 +102,35 @@ pieceDrops = true
 captureType = hand
 pocketSize = 6
 startFen = 8/8/4k3/8/4K3/4P3/8/4Q3[Q] w - - 0 1
+
+[crush-push:chess]
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+pushingStrength = r:1
+
+[crush-swap:chess]
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+adjacentSwapMoveTypes = r
+
+[crush-pull:chess]
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+pullingStrength = r:1
+
+[crush-flag:chess]
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+flagPieceTypes = p
+flagRegion = d4 e4 d5 e5
 INI
 
 echo "Crush Chess regression tests started"
@@ -206,6 +235,60 @@ EOF
 assert_contains "$out" 'score mate -1'
 assert_contains "$out" 'score cp'
 
+# Imminent collapses skip reverse futility pruning and qsearch stand-pat.
+out=$(run_expect "$ENGINE" "$VARIANTS" <<EOF
+$(expect_engine_setup)
+ set variant_path [lindex \$argv 1]
+ send "uci\n"
+ expect "uciok"
+ send "setoption name VariantPath value \$variant_path\n"
+ send "setoption name UCI_Variant value crush-chess\n"
+ send "position fen rnbqkbnr/pppppppp/8/8/8/8/1K6/8 w - - 0 10\n"
+ send "go depth 3\n"
+ expect "score mate 1"
+ expect "bestmove b2c2"
+ send "quit\n"
+ expect eof
+EOF
+)
+assert_contains_literal "$out" "score mate 1"
+assert_contains_literal "$out" "bestmove b2c2"
+assert_not_contains_literal "$out" "score cp 0"
+
+out=$(run_expect "$ENGINE" "$VARIANTS" <<EOF
+$(expect_engine_setup)
+ set variant_path [lindex \$argv 1]
+ send "uci\n"
+ expect "uciok"
+ send "setoption name VariantPath value \$variant_path\n"
+ send "setoption name UCI_Variant value crush-chess\n"
+ send "position fen 3rkr2/3ppp2/8/8/8/8/4K3/8 w - - 0 10\n"
+ send "go depth 1\n"
+ expect "score mate 1"
+ expect "bestmove "
+ send "quit\n"
+ expect eof
+EOF
+)
+assert_contains_literal "$out" "score mate 1"
+
+out=$(run_expect "$ENGINE" "$VARIANTS" <<EOF
+$(expect_engine_setup)
+ set variant_path [lindex \$argv 1]
+ send "uci\n"
+ expect "uciok"
+ send "setoption name VariantPath value \$variant_path\n"
+ send "setoption name UCI_Variant value crush-chess\n"
+ send "position fen 8/4k3/8/8/8/8/3PPP2/3RKR2 w - - 0 10\n"
+ send "go depth 1\n"
+ expect "score mate -1"
+ expect "bestmove "
+ send "quit\n"
+ expect eof
+EOF
+)
+assert_contains_literal "$out" "score mate -1"
+
 # crushLimit caps the number of perimeter collapses per game.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-limited <<'UCI'
 position fen 8/8/8/4k3/4K3/8/1P6/8 w - - 0 1 moves e4d4 e5d5
@@ -265,6 +348,54 @@ UCI
 )
 assert_contains_literal "$out" "Fen: ********/*6*/*6*/*2k_2*/*2K_2*/*6*/*6*/******** w - - 0 2"
 
+# Push, swap, and pull moves remain legal on a collapse ply when the mover's
+# own king is crushed, matching ordinary moves.
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-push <<'UCI'
+position fen 4k3/8/8/8/3r4/3P4/8/4K3 b - - 0 1
+legal san
+UCI
+)
+assert_contains_literal "$out" "Legal moves (18):"
+assert_contains_literal "$out" "Rd3"
+
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-swap <<'UCI'
+position fen 4k3/8/8/8/3rP3/8/8/4K3 b - - 0 1
+legal san
+UCI
+)
+assert_contains_literal "$out" "Legal moves (17):"
+assert_contains_literal "$out" "Rxe4"
+
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-pull <<'UCI'
+position fen 4k3/8/8/8/3rP3/8/8/4K3 b - - 0 1
+legal san
+UCI
+)
+assert_contains_literal "$out" "Legal moves (26):"
+assert_contains_literal "$out" "Rxe4"
+
+# A move reaching a non-royal immediate win is not overturned by the collapse.
+out=$(run_expect "$ENGINE" "$FSX_TMP_INI" <<EOF
+$(expect_engine_setup)
+ set variant_path [lindex \$argv 1]
+ send "uci\n"
+ expect "uciok"
+ send "setoption name VariantPath value \$variant_path\n"
+ send "setoption name UCI_Variant value crush-flag\n"
+ send "setoption name MultiPV value 2\n"
+ send "position fen 4k3/8/3p4/8/8/4K3/8/8 b - - 0 1\n"
+ send "go depth 1\n"
+ expect "score mate 1"
+ expect "pv d6d5"
+ expect "bestmove d6d5"
+ send "quit\n"
+ expect eof
+EOF
+)
+assert_contains_literal "$out" "score mate 1"
+assert_contains_literal "$out" "pv d6d5"
+assert_not_contains_literal "$out" "score mate -1"
+
 # Kingless commoner extinction: a winning capture on a collapse ply is not
 # lost to the collapse, and simultaneous commoner extinction is a draw.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-commoner <<'UCI'
@@ -289,11 +420,30 @@ UCI
 assert_contains_literal "$out" "info string adjudication reason game_end result cp 0 side_to_move white"
 assert_contains_literal "$out" "bestmove (none)"
 
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-commoner <<'UCI'
+setoption name Verbosity value 2
+position fen ********/*6*/*6*/*6*/*6*/*3r2*/*6*/******** w - - 0 2
+isready
+go depth 1
+UCI
+)
+assert_contains_literal "$out" "info string adjudication reason game_end result cp 0 side_to_move white"
+assert_contains_literal "$out" "bestmove (none)"
+
 # Custom royal kings and multi-type any-extinction variants load and draw on
 # simultaneous collapse extinction.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-custom-royal <<'UCI'
 setoption name Verbosity value 2
 position startpos moves e2e4 e7e5
+isready
+go depth 1
+UCI
+)
+assert_contains_literal "$out" "info string adjudication reason game_end result cp 0 side_to_move white"
+
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-custom-royal <<'UCI'
+setoption name Verbosity value 2
+position fen ********/*ppp1pp*/*6*/*3p2*/*3P2*/*6*/*PPP1PP*/******** w - - 0 2
 isready
 go depth 1
 UCI
@@ -331,10 +481,20 @@ assert_contains_literal "$out" "Q@d4: 1"
 assert_not_contains_literal "$out" "Q@a1: 1"
 assert_contains_literal "$out" "Nodes searched: 49"
 
-# Both kings disappearing in the same collapse is a draw.
+# Both kings disappearing in the same collapse is a draw, also after FEN reload.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-fast <<'UCI'
 setoption name Verbosity value 2
 position startpos moves e2e4 e7e5
+isready
+go depth 1
+UCI
+)
+assert_contains_literal "$out" "info string adjudication reason game_end result cp 0 side_to_move white"
+assert_contains_literal "$out" "bestmove (none)"
+
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-fast <<'UCI'
+setoption name Verbosity value 2
+position fen ********/*ppp1pp*/*6*/*3p2*/*3P2*/*6*/*PPP1PP*/******** w - - 0 2
 isready
 go depth 1
 UCI
@@ -376,6 +536,28 @@ UCI
 )
 assert_contains_literal "$out" "Fen: 7k/8/8/8/4r3/8/8/8 w - - 0 11"
 assert_contains_literal "$out" "info string adjudication reason game_end result mate 0 side_to_move white"
+assert_contains_literal "$out" "bestmove (none)"
+
+# Terminal kingless crush-chess FENs with zero or one king reload with the same
+# result.
+out=$(run_uci "$ENGINE" "$VARIANTS" crush-chess <<'UCI'
+setoption name Verbosity value 2
+position fen 7k/8/8/8/4r3/8/8/8 w - - 0 11
+isready
+go depth 1
+UCI
+)
+assert_contains_literal "$out" "info string adjudication reason game_end result mate 0 side_to_move white"
+assert_contains_literal "$out" "bestmove (none)"
+
+out=$(run_uci "$ENGINE" "$VARIANTS" crush-chess <<'UCI'
+setoption name Verbosity value 2
+position fen ********/*ppp1pp*/*6*/*3p2*/*3P2*/*6*/*PPP1PP*/******** w - - 0 2
+isready
+go depth 1
+UCI
+)
+assert_contains_literal "$out" "info string adjudication reason game_end result cp 0 side_to_move white"
 assert_contains_literal "$out" "bestmove (none)"
 
 # Crush variants must be king-extinction-only and avoid incompatible rules.
@@ -426,6 +608,45 @@ crushTurns = 1
 pseudoRoyalTypes = q
 startFen = 4q3/8/8/8/8/8/8/4Q3 w - - 0 1
 
+[crush-opp-count:chess]
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionOpponentPieceCount = 1
+
+[crush-piece-count:chess]
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionPieceCount = 1
+
+[crush-must-royal:chess]
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionMustAppear = k
+
+[crush-must-all:chess]
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionMustAppear = *
+
+[crush-claim:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+allowChecks = true
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionClaim = true
+startFen = k7/8/8/8/8/8/4r3/7K b - - 0 1
+
 [crush-limit-no-turns:chess]
 crushLimit = 2
 
@@ -462,6 +683,12 @@ assert_contains_literal "$check_out" "Variant 'crush-toroidal' has invalid confi
 assert_contains_literal "$check_out" "Variant 'crush-hex' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushTurns is incompatible with pseudo-royal and anti-royal pieces."
 assert_contains_literal "$check_out" "Variant 'crush-pseudo' has invalid configuration. Skipping."
+assert_contains_literal "$check_out" "Variant 'crush-opp-count' has invalid configuration. Skipping."
+assert_contains_literal "$check_out" "Variant 'crush-piece-count' has invalid configuration. Skipping."
+assert_contains_literal "$check_out" "Variant 'crush-must-royal' has invalid configuration. Skipping."
+assert_contains_literal "$check_out" "Variant 'crush-must-all' has invalid configuration. Skipping."
+assert_contains_literal "$check_out" "crushTurns is incompatible with extinctionClaim."
+assert_contains_literal "$check_out" "Variant 'crush-claim' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushLimit requires crushTurns > 0."
 assert_contains_literal "$check_out" "Variant 'crush-limit-no-turns' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushLimit must be non-negative."
