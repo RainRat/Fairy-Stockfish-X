@@ -317,6 +317,108 @@ extinctionSimulValue = win
 
 [test-surround-ep:chess]
 surroundCaptureOpposite = true
+
+[test-crush-makruk:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+countingRule = makruk
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-crush-cambodian:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+countingRule = cambodian
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-crush-asean:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+countingRule = asean
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-crush-push:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+pushingStrength = r:1
+pushingRemoves = shove
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-crush-pull:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+pullingStrength = r:1
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-crush-swap:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+adjacentSwapMoveTypes = r
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-crush-gate:seirawan]
+king = -
+commoner = k
+castlingKingPiece = k
+crushTurns = 1
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-crush-hole:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+holeRule = past
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-ext-simul-claim:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionClaim = true
+extinctionSimulValue = draw
+
+[test-ext-simul-hand:chess]
+king = -
+commoner = k
+castling = false
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+blastOnCapture = true
+pieceDrops = true
+captureType = hand
+pocketSize = 6
 )ini");
     variants.parse_istream<false>(ss);
 }
@@ -1609,6 +1711,129 @@ static void test_crush_review_regressions() {
         const std::string fenAfter = pos.fen();
         reload.set(variants.get("test-surround-ep"), fenAfter, false, &reloadState, nullptr);
         assert(pos.key() == reload.key());
+    }
+
+    auto parse_uci = [](const Position& p, const char* uci) {
+        std::string str(uci);
+        return UCI::to_move(p, str);
+    };
+
+    // Counting-rule bookkeeping must stay symmetric when a collapse crushes
+    // the mover's own last pawn or non-king piece (leaving the mover bare).
+    {
+        auto check_counting_case = [&](const char* varName, const std::string& fen,
+                                       const char* uci1, const char* uci2,
+                                       int expectedLimit, int expectedPly) {
+            Position pos, reload;
+            StateInfo root{}, s1{}, s2{}, rState{};
+            pos.set(variants.get(varName), fen, false, &root, nullptr);
+            const Move m1 = parse_uci(pos, uci1);
+            assert(m1 != MOVE_NONE && pos.legal(m1));
+            pos.do_move(m1, s1);
+            const std::string fen1 = pos.fen();
+            const Key key1 = pos.key();
+            const int lim1 = pos.state()->countingLimit;
+            const int ply1 = pos.state()->countingPly;
+
+            const Move m2 = parse_uci(pos, uci2);
+            assert(m2 != MOVE_NONE && pos.legal(m2));
+            pos.do_move(m2, s2);
+            assert(pos.state()->countingLimit == expectedLimit);
+            assert(pos.state()->countingPly == expectedPly);
+            const std::string fen2 = pos.fen();
+            reload.set(variants.get(varName), fen2, false, &rState, nullptr);
+            assert(reload.fen() == fen2);
+            assert(reload.state()->countingLimit == expectedLimit);
+            assert(reload.state()->countingPly == expectedPly);
+
+            pos.undo_move(m2);
+            assert(pos.fen() == fen1);
+            assert(pos.key() == key1);
+            assert(pos.state()->countingLimit == lim1);
+            assert(pos.state()->countingPly == ply1);
+        };
+
+        // Makruk: Black's own pawn crushed leaves Black bare vs White K+R (32, ply 5).
+        check_counting_case("test-crush-makruk", "8/p3k3/8/8/3RK3/8/8/8 w - - 0 1", "d4d5", "e7e6", 32, 5);
+        // Makruk: Black's own rook crushed during active 128 board honor switches to 32, ply 5.
+        check_counting_case("test-crush-makruk", "8/r3k3/8/8/3RK3/8/8/8 w - - 0 1", "d4d5", "e7f7", 32, 5);
+        // Cambodian: Black's own pawn crushed during active 126 board honor switches to 30, ply 5.
+        check_counting_case("test-crush-cambodian", "8/p3k3/8/8/3RK3/8/8/8 w - - 0 1", "d4d5", "e7e6", 30, 5);
+        // ASEAN: Black's own pawn crushed starts counting at limit 32, ply 0.
+        check_counting_case("test-crush-asean", "8/p3k3/8/8/3RK3/8/8/8 w - - 0 1", "d4d5", "e7e6", 32, 0);
+    }
+
+    // Push (rim crush + shove eject), pull, swap, gating, and holeRule round-trip
+    // cleanly through do_move/undo_move and FEN reload on collapse plies.
+    {
+        auto check_crush_roundtrip = [&](const char* varName, const std::string& fen,
+                                         const char* uci1, const char* uci2) {
+            Position pos, reload;
+            StateInfo root{}, s1{}, s2{}, rState{};
+            pos.set(variants.get(varName), fen, false, &root, nullptr);
+            const Move m1 = parse_uci(pos, uci1);
+            assert(m1 != MOVE_NONE && pos.legal(m1));
+            pos.do_move(m1, s1);
+            const std::string fen1 = pos.fen();
+            const Key key1 = pos.key();
+            const Bitboard walls1 = pos.wall_squares();
+            const Bitboard holes1 = pos.hole_squares();
+            const Bitboard dead1 = pos.dead_squares();
+            const Bitboard gatesW1 = pos.state()->gatesBB[WHITE];
+            const Bitboard gatesB1 = pos.state()->gatesBB[BLACK];
+            const Key psKey1 = pos.state()->pieceStateKey;
+
+            const Move m2 = parse_uci(pos, uci2);
+            assert(m2 != MOVE_NONE && pos.legal(m2));
+            pos.do_move(m2, s2);
+            const std::string fen2 = pos.fen();
+            const Key key2 = pos.key();
+            reload.set(variants.get(varName), fen2, false, &rState, nullptr);
+            assert(reload.fen() == fen2);
+            assert(reload.key() == key2);
+            assert(reload.wall_squares() == pos.wall_squares());
+            assert(reload.hole_squares() == pos.hole_squares());
+            assert(reload.dead_squares() == pos.dead_squares());
+
+            pos.undo_move(m2);
+            assert(pos.fen() == fen1);
+            assert(pos.key() == key1);
+            assert(pos.wall_squares() == walls1);
+            assert(pos.hole_squares() == holes1);
+            assert(pos.dead_squares() == dead1);
+            assert(pos.state()->gatesBB[WHITE] == gatesW1);
+            assert(pos.state()->gatesBB[BLACK] == gatesB1);
+            assert(pos.state()->pieceStateKey == psKey1);
+        };
+
+        check_crush_roundtrip("test-crush-push", "8/8/4k3/8/2Pr4/8/4K3/8 w - - 0 1", "e2e3", "d4b4");
+        check_crush_roundtrip("test-crush-push", "8/8/4k3/8/1Pr5/8/4K3/8 w - - 0 1", "e2e3", "c4a4");
+        check_crush_roundtrip("test-crush-pull", "8/8/4k3/8/2rP4/8/4K3/8 w - - 0 1", "e2e3", "c4b4");
+        check_crush_roundtrip("test-crush-swap", "8/8/4k3/8/2rP4/8/4K3/8 w - - 0 1", "e2e3", "c4d4s");
+        check_crush_roundtrip("test-crush-gate",
+                              "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[HEhe] w KQBCDFGkqbcdfg - 0 1",
+                              "b1c3h", "b8c6e");
+        check_crush_roundtrip("test-crush-hole", "8/8/4k3/8/4K3/8/r7/8 w - - 0 1", "e4d4", "a2b2");
+        check_crush_roundtrip("test-crush-hole", "8/8/4k3/8/4K3/7^/r6_/8 w - - 0 1", "e4d4", "a2b2");
+    }
+
+    // Verify extinctionSimulValue interacts cleanly with extinctionClaim and capturesToHand.
+    {
+        Position pos;
+        StateInfo root{}, s1{}, s2{};
+        Value res = VALUE_NONE;
+
+        pos.set(variants.get("test-ext-simul-claim"), "4k3/8/8/8/8/8/8/4K3 w - - 0 1", false, &root, nullptr);
+        pos.do_move(parse_uci(pos, "e1d1"), s1);
+        pos.do_move(parse_uci(pos, "e8d8"), s2);
+        // White (stm) cannot claim with zero Black commoners remaining; Black is extinct -> White wins.
+        assert(pos.is_immediate_game_end(res) && res == mate_in(0));
+
+        pos.set(variants.get("test-ext-simul-hand"), "8/8/8/8/3kK3/4p3/8/8[] w - - 0 1", false, &root, nullptr);
+        pos.do_move(parse_uci(pos, "e4e3"), s1);
+        // Captured Black commoner converts to White's hand [KKP]; only Black is extinct -> White wins.
+        assert(pos.fen() == "8/8/8/8/8/8/8/8[KKP] b - - 0 1");
+        assert(pos.is_immediate_game_end(res) && res == mated_in(0));
     }
 }
 

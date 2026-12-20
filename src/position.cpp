@@ -965,13 +965,8 @@ namespace {
 
   // Crush timing is derived from gamePly, so identical boards at different
   // points in the collapse cycle are distinct game states for TT and repetition.
-  inline bool crush_active_at(int ply, int crushTurns, int crushLimit) {
-      return crushTurns > 0
-          && (crushLimit <= 0 || ply / (2 * crushTurns) < crushLimit);
-  }
-
   inline void xor_crush_phase(Key& key, int ply, int crushTurns, int crushLimit) {
-      if (!crush_active_at(ply, crushTurns, crushLimit))
+      if (!Position::crush_active_at(ply, crushTurns, crushLimit))
           return;
       const uint64_t phase = crushLimit > 0
           ? uint64_t(ply)
@@ -8604,12 +8599,12 @@ bool Position::apply_crush(Key& k) {
       }
       if (st->deadSquares & sq)
       {
-          st->deadSquares &= ~sq;
+          st->deadSquares &= ~square_bb(sq);
           k ^= Zobrist::dead[sq];
       }
       if (st->holeSquares & sq)
       {
-          st->holeSquares &= ~sq;
+          st->holeSquares &= ~square_bb(sq);
           k ^= Zobrist::hole[sq];
       }
       Piece pc = piece_on(sq);
@@ -10905,6 +10900,8 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
               }
               updatePawnCheckZone();
               set_check_info(st);
+              // checkersBB/evasionCheckersBB stay empty because crushTurns
+              // rejects royal, pseudo-royal, and anti-royal pieces.
               st->nnueRefreshNeeded = true;
               dp.dirty_num = 0;
           }
@@ -10948,12 +10945,14 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
                   return true;
           return false;
       };
-      if (counting_rule() != ASEAN_COUNTING
-          && (type_of(captured) == PAWN || type_of(secondaryCaptured) == PAWN || crushedPiece(sideToMove, PAWN))
+      const bool pawnRemoved = type_of(captured) == PAWN || type_of(secondaryCaptured) == PAWN
+                            || crushedPiece(sideToMove, PAWN) || crushedPiece(~sideToMove, PAWN);
+      if (   (   (counting_rule() != ASEAN_COUNTING && pawnRemoved)
+              || crushedColor(~sideToMove))
           && count<ALL_PIECES>(~sideToMove) == 1 && !count<PAWN>() && count_limit(~sideToMove))
       {
           st->countingLimit = 2 * count_limit(~sideToMove);
-          st->countingPly = 2 * count<ALL_PIECES>() - 1;
+          st->countingPly = counting_rule() == ASEAN_COUNTING ? 0 : 2 * count<ALL_PIECES>() - 1;
       }
 
       if ((!st->countingLimit || ((directCapture || is_promotion_move(m) || crushedColor(sideToMove)) && count<ALL_PIECES>(sideToMove) == 1)) && count_limit(sideToMove))

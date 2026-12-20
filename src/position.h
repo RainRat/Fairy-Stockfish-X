@@ -395,6 +395,7 @@ struct StateInfoDerived {
 };
 
 struct MoveUndoInfo {
+  // Largest collapsible ring perimeter is 2 * (FILE_NB + RANK_NB) - 4.
   static constexpr int MAX_CRUSH_PIECES = 2 * (FILE_NB + RANK_NB);
   Bitboard   bycatchSquares = Bitboard(0);
   Bitboard   trapRemoved = Bitboard(0);
@@ -712,6 +713,7 @@ public:
   int crush_turns() const;
   int crush_limit() const;
   bool crush_enabled() const;
+  static bool crush_active_at(int ply, int crushTurns, int crushLimit);
   bool crush_active() const;
   bool crush_due_at(int ply) const;
   bool crush_due_now() const;
@@ -1831,12 +1833,13 @@ inline bool Position::crush_enabled() const {
   return crush_turns() > 0;
 }
 
+inline bool Position::crush_active_at(int ply, int crushTurns, int crushLimit) {
+  return crushTurns > 0
+      && (crushLimit <= 0 || ply / (2 * crushTurns) < crushLimit);
+}
+
 inline bool Position::crush_active() const {
-  const int turns = crush_turns();
-  if (turns <= 0)
-      return false;
-  const int limit = crush_limit();
-  return limit <= 0 || gamePly / (2 * turns) < limit;
+  return crush_active_at(gamePly, crush_turns(), crush_limit());
 }
 
 inline bool Position::crush_due_at(int ply) const {
