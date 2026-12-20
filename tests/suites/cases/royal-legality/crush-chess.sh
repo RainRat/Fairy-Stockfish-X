@@ -86,6 +86,24 @@ extinctionSimulValue = win
 extinctionAllPieceTypes = false
 extinctionSimulValue = win
 
+[blast-same-multi:chess]
+king = -
+commoner = k
+castling = false
+extinctionValue = loss
+extinctionPieceTypes = k q
+extinctionSimulValue = win
+blastOnSameTypeCapture = true
+
+[blast-passive-multi:chess]
+king = -
+commoner = k
+castling = false
+extinctionValue = loss
+extinctionPieceTypes = k q
+extinctionSimulValue = win
+blastPassiveTypes = r
+
 [crush-pass-empty:chess]
 king = -
 castling = false
@@ -639,6 +657,44 @@ $(expect_engine_setup)
  send "go depth 1 searchmoves d1d3\n"
  expect "score mate -1"
  expect "bestmove d1d3"
+ send "quit\n"
+ expect eof
+EOF
+)
+  assert_contains_literal "$out" "score mate -1"
+done
+
+# Same-type and passive blasts with multi-type extinctionSimulValue must not be
+# pruned in search at depth 1 or 2.
+for depth in 1 2; do
+  out=$(run_expect "$ENGINE" "$FSX_TMP_INI" <<EOF
+$(expect_engine_setup)
+ set variant_path [lindex \$argv 1]
+ send "uci\n"
+ expect "uciok"
+ send "setoption name VariantPath value \$variant_path\n"
+ send "setoption name UCI_Variant value blast-same-multi\n"
+ send "position fen 8/pp6/8/3QRq2/3Kpk2/3P4/8/8 b - - 0 1\n"
+ send "go depth ${depth} searchmoves a7a6\n"
+ expect "score mate -1"
+ expect "bestmove a7a6"
+ send "quit\n"
+ expect eof
+EOF
+)
+  assert_contains_literal "$out" "score mate -1"
+
+  out=$(run_expect "$ENGINE" "$FSX_TMP_INI" <<EOF
+$(expect_engine_setup)
+ set variant_path [lindex \$argv 1]
+ send "uci\n"
+ expect "uciok"
+ send "setoption name VariantPath value \$variant_path\n"
+ send "setoption name UCI_Variant value blast-passive-multi\n"
+ send "position fen 4r3/pp6/8/3Q1q2/3Kpk2/8/4R3/8 b - - 0 1\n"
+ send "go depth ${depth} searchmoves a7a6\n"
+ expect "score mate -1"
+ expect "bestmove a7a6"
  send "quit\n"
  expect eof
 EOF

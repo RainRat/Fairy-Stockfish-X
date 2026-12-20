@@ -284,6 +284,26 @@ extinctionSimulValue = win
 [test-blast-simul-win-default-all:nocheckatomic]
 extinctionSimulValue = win
 
+[test-blast-same-multi:chess]
+king = -
+commoner = k
+castling = false
+extinctionValue = loss
+extinctionPieceTypes = k q
+extinctionSimulValue = win
+blastOnSameTypeCapture = true
+
+[test-blast-nocenter-simul:chess]
+king = -
+commoner = k
+castling = false
+extinctionValue = loss
+extinctionPieceTypesWhite = k
+extinctionPieceTypesBlack = k p
+extinctionSimulValue = win
+blastOnCapture = true
+blastCenter = false
+
 [test-surround-ep:chess]
 surroundCaptureOpposite = true
 )ini");
@@ -1532,6 +1552,24 @@ static void test_crush_review_regressions() {
         pos.set(variants.get("test-blast-simul-win-default-all"),
                 "7k/8/8/8/3kK3/4r3/8/8 w - - 0 1", false, &root, nullptr);
         assert(!pos.see_ge(blastMove, VALUE_ZERO));
+
+        // Multi-type extinctionAllPieceTypes=true under blastOnSameTypeCapture
+        // and blastCenter=false directly captured targets must both be modeled
+        // in blast_see() and exempt from SEE pruning.
+        const Move pawnBlast = make<NORMAL>(SQ_D3, SQ_E4);
+        pos.set(variants.get("test-blast-same-multi"),
+                "8/1p6/p7/3QRq2/3Kpk2/3P4/8/8 w - - 0 2", false, &root, nullptr);
+        assert(pos.see_pruning_unreliable(pawnBlast, false));
+        assert(pos.see_ge(pawnBlast, Value(1)));
+        pos.do_move(pawnBlast, next);
+        assert(pos.is_immediate_game_end(res) && res == mated_in(0));
+
+        pos.set(variants.get("test-blast-nocenter-simul"),
+                "8/8/8/8/3Kpk2/3P4/8/8 w - - 0 1", false, &root, nullptr);
+        assert(pos.see_pruning_unreliable(pawnBlast, false));
+        assert(pos.see_ge(pawnBlast, Value(1)));
+        pos.do_move(pawnBlast, next);
+        assert(pos.is_immediate_game_end(res) && res == mated_in(0));
     }
 
     // Any post-move effect that removes the only en passant attacker (here a

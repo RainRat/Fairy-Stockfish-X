@@ -11780,19 +11780,16 @@ Value Position::blast_see(Move m) const {
 
   // Sum up blast piece values
   const Bitboard blastCopy = blast;
+  const bool directBlast = capture(m) || blast_on_move() || (blast_on_self_destruct() && is_self_destruct(m));
   bool extinctsUs = false;
   bool extinctsThem = false;
   while (blast)
   {
       Piece bpc = piece_on(pop_lsb(blast));
       const Color bc = color_of(bpc);
-      const PieceType bpt = type_of(bpc);
-      const PieceSet extTypes = extinction_piece_types(bc);
-      if (   (extTypes & bpt)
-          && (   !extinction_all_piece_types(bc)
-              || (   var->extinctionSimulValue != VALUE_NONE
-                  && extTypes == piece_set(bpt)
-                  && count_with_hand(bc, bpt) - popcount(blastCopy & pieces(bc, bpt)) <= extinction_piece_count(bc))))
+      if ((var->extinctionSimulValue == VALUE_NONE || !directBlast)
+          && !extinction_all_piece_types(bc)
+          && (extinction_piece_types(bc) & type_of(bpc)))
       {
           if (bc == us)
               extinctsUs = true;
@@ -11800,6 +11797,60 @@ Value Position::blast_see(Move m) const {
               extinctsThem = true;
       }
       result += bc == us ? -CapturePieceValue[MG][bpc] : CapturePieceValue[MG][bpc];
+  }
+
+  if (var->extinctionSimulValue != VALUE_NONE && directBlast && !captures_to_hand() && !is_drop_move(m))
+  {
+      Bitboard removed = blastCopy & ~square_bb(from);
+      if (capture(m))
+      {
+          Square capSq = capture_square(m);
+          if (is_ok(capSq) && piece_on(capSq) != NO_PIECE)
+              removed |= square_bb(capSq);
+      }
+      const bool moverAtBlastCenter = !rifle_capture(m)
+          && (blast_on_capture_mover_center() || !capture(m) || capture_square(m) == to);
+      if (blast_center() && moverAtBlastCenter && !(blast_immune_types() & type_of(mover)))
+          removed |= square_bb(from);
+
+      auto blast_extincts = [&](Color c) {
+          if (var->extinctionValue.get(c) == VALUE_NONE)
+              return false;
+          PieceSet extinctTargets = extinction_piece_types(c);
+          PieceSet mustAppear = extinction_must_appear();
+          if (!blast_on_capture())
+              extinctTargets &= ~pseudo_royal_types();
+          if ((mustAppear & piece_set(ALL_PIECES)) && !(st->extinctionSeen[c] & piece_set(ALL_PIECES)))
+              return false;
+
+          bool allTypesExtinct = true;
+          bool anyTypeExtinct = false;
+          bool sawEligibleType = false;
+          for (PieceSet ps = extinctTargets; ps;)
+          {
+              PieceType pt = pop_lsb(ps);
+              if (!(mustAppear & piece_set(ALL_PIECES))
+                  && (mustAppear & piece_set(pt)) && !(st->extinctionSeen[c] & piece_set(pt)))
+              {
+                  allTypesExtinct = false;
+                  continue;
+              }
+              sawEligibleType = true;
+              const int remC = count_with_hand(c, pt)
+                             - popcount(removed & (pt == ALL_PIECES ? pieces(c) : pieces(c, pt)));
+              const int remOpp = count_with_hand(~c, pt)
+                               - popcount(removed & (pt == ALL_PIECES ? pieces(~c) : pieces(~c, pt)));
+              bool extinct = remC <= extinction_piece_count(c)
+                          && remOpp >= extinction_opponent_piece_count(c)
+                             + (extinction_claim() && c == ~us);
+              anyTypeExtinct |= extinct;
+              allTypesExtinct &= extinct;
+          }
+          return sawEligibleType && (extinction_all_piece_types(c) ? allTypesExtinct : anyTypeExtinct);
+      };
+
+      extinctsUs = blast_extincts(us);
+      extinctsThem = blast_extincts(~us);
   }
 
   // Evaluate extinctions
@@ -13627,8 +13678,7 @@ bool Position::see_pruning_unreliable() const {
                       || var->freezePieceTypes
                       || var->trapRegion
                       || var->crushTurns > 0
-                      || (var->extinctionSimulValue != VALUE_NONE
-                          && (var->blastOnCapture || var->blastOnMove || var->blastOnSelfDestruct))
+                      || var->extinctionSimulValue != VALUE_NONE
                       || extinction_value(WHITE) != VALUE_NONE
                       || extinction_value(BLACK) != VALUE_NONE
                       || flag_region(WHITE) || flag_region(BLACK)

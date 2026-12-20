@@ -2860,8 +2860,7 @@ Variant* Variant::conclude() {
                                   || pointsGoal > 0
                                   || captureDemotion
                                   || crushTurns > 0
-                                  || (extinctionSimulValue != VALUE_NONE
-                                      && (blastOnCapture || blastOnMove || blastOnSelfDestruct))
+                                  || extinctionSimulValue != VALUE_NONE
                                   || connectN != 0
                                   || connectNForfeit != 0
                                   || connectNxN != 0
