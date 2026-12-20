@@ -11787,7 +11787,8 @@ Value Position::blast_see(Move m) const {
       result += bc == us ? -CapturePieceValue[MG][bpc] : CapturePieceValue[MG][bpc];
   }
 
-  if (var->extinctionSimulValue != VALUE_NONE && directBlast && !captures_to_hand() && !is_drop_move(m))
+  if (var->extinctionSimulValue != VALUE_NONE && directBlast && !captures_to_hand()
+      && !blast_promotion() && !is_drop_move(m))
   {
       Bitboard removed = blastCopy & ~square_bb(from);
       if (capture(m))

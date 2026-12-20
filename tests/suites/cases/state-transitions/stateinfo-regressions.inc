@@ -304,6 +304,17 @@ extinctionSimulValue = win
 blastOnCapture = true
 blastCenter = false
 
+[test-blast-promote-simul:chess]
+king = -
+commoner = k
+castling = false
+blastOnCapture = true
+blastPromotion = true
+promotedPieceType = k:r
+extinctionValue = loss
+extinctionPieceTypes = k r
+extinctionSimulValue = win
+
 [test-surround-ep:chess]
 surroundCaptureOpposite = true
 )ini");
@@ -1570,6 +1581,17 @@ static void test_crush_review_regressions() {
         assert(pos.see_ge(pawnBlast, Value(1)));
         pos.do_move(pawnBlast, next);
         assert(pos.is_immediate_game_end(res) && res == mated_in(0));
+
+        // Blast promotion converts blasted pieces instead of removing them, so
+        // blast_see() must not report a terminal win when play continues.
+        const Move promoteBlast = make<NORMAL>(SQ_D3, SQ_D4);
+        pos.set(variants.get("test-blast-promote-simul"),
+                "8/8/8/4k3/3p4/2KQ4/8/8 w - - 0 1", false, &root, nullptr);
+        assert(pos.see_pruning_unreliable(promoteBlast, false));
+        assert(!pos.see_ge(promoteBlast, VALUE_MATE_IN_MAX_PLY));
+        pos.do_move(promoteBlast, next);
+        assert(pos.fen() == "8/8/8/4r3/8/2R5/8/8 b - - 0 1");
+        assert(!pos.is_immediate_game_end(res));
     }
 
     // Any post-move effect that removes the only en passant attacker (here a
