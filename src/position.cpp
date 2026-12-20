@@ -10909,12 +10909,6 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
                   while (cleared)
                       st->key ^= Zobrist::promotionDeferred[pop_lsb(cleared)];
               }
-              if (forced_jump_continuation() && st->forcedJumpSquare != SQ_NONE)
-              {
-                  const Piece fp = piece_on(st->forcedJumpSquare);
-                  st->forcedJumpHasFollowup = fp != NO_PIECE
-                      && compute_forced_jump_followup(st->forcedJumpSquare, st->forcedJumpStep);
-              }
               updatePawnCheckZone();
               set_check_info(st);
               st->nnueRefreshNeeded = true;
@@ -11617,7 +11611,6 @@ void Position::do_castling(Color us, Square from, Square& to, Square& rfrom, Squ
 
 void Position::do_null_move(StateInfo& newSt) {
 
-  const int oldGamePly = gamePly;
   assert(!evasion_checkers());
   // Nulling mid-chain would drop a mandatory continuation (chain state is
   // move-undo state, not copied here); search must not null while a jumper
@@ -11703,11 +11696,6 @@ void Position::do_null_move(StateInfo& newSt) {
   // A null move consumes one scheduled ply, so keep both in step.
   if (var->multimoveOffset || var->progressiveMultimove)
       ++gamePly;
-  if (var->crushTurns > 0 && gamePly != oldGamePly)
-  {
-      xor_crush_phase(st->key, oldGamePly, var->crushTurns, var->crushLimit);
-      xor_crush_phase(st->key, gamePly, var->crushTurns, var->crushLimit);
-  }
   st->evasionCheckersBB = compute_evasion_checkers_bb(sideToMove);
   set_check_info(st);
   st->checkersBB = compute_checkers_bb(sideToMove, st->evasionCheckersBB);

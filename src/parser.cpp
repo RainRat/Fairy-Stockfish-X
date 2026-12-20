@@ -3497,6 +3497,18 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
                 std::cerr << "crushTurns is incompatible with surroundClaimExtraTurn." << std::endl;
             valid = false;
         }
+        if (v->forcedJumpContinuation)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with forcedJumpContinuation." << std::endl;
+            valid = false;
+        }
+        if (!v->multimoves.empty() || v->progressiveMultimove)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with multimove rules." << std::endl;
+            valid = false;
+        }
         if (v->commitGates)
         {
             if (DoCheck)

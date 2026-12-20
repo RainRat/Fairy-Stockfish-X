@@ -980,12 +980,23 @@ extinctionPieceTypes = k
 surroundClaimRegion = e4
 surroundClaimPiece = b
 surroundClaimExtraTurn = true
+forcedJumpContinuation = true
+multimoves = 1 2
 commitGates = true
 potions = true
 petrifyOnCaptureTypes = r
 edgeInsertTypes = p
 pieceDrops = true
 laserGame = true
+
+[crush-progressive:chess]
+king = -
+commoner = k
+castlingKingPiece = k
+crushTurns = 1
+extinctionValue = loss
+extinctionPieceTypes = k
+progressiveMultimove = true
 INI
 check_out=$("${ENGINE}" check "${bad_ini}" 2>&1 || true)
 assert_contains_literal "$check_out" "crushTurns is incompatible with (pseudo/anti-)royal pieces."
@@ -1009,6 +1020,9 @@ assert_contains_literal "$check_out" "Variant 'crush-limit-no-turns' has invalid
 assert_contains_literal "$check_out" "crushLimit must be non-negative."
 assert_contains_literal "$check_out" "Variant 'crush-limit-negative' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushTurns is incompatible with surroundClaimExtraTurn."
+assert_contains_literal "$check_out" "crushTurns is incompatible with forcedJumpContinuation."
+assert_contains_literal "$check_out" "crushTurns is incompatible with multimove rules."
+assert_contains_literal "$check_out" "Variant 'crush-progressive' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushTurns is incompatible with commitGates."
 assert_contains_literal "$check_out" "Variant 'crush-conflicts' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushTurns is incompatible with potions."
