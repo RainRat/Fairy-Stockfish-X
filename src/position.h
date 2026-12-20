@@ -713,6 +713,8 @@ public:
   int crush_limit() const;
   bool crush_enabled() const;
   bool crush_active() const;
+  bool crush_due_at(int ply) const;
+  bool crush_due_now() const;
   bool crush_due_next() const;
   PieceSet mutually_immune_types() const;
   bool surround_capture_opposite() const;
@@ -1254,7 +1256,7 @@ private:
   Move forced_auto_move_for(Color us) const;
   bool sole_pseudo_royal_mated() const;
   void revalidate_ep_squares(Key& k, Color stm, Square to, Piece pc);
-  bool extinction_met(Color c, Color claimSide) const;
+  bool extinction_met(Color c, Color claimSide, Bitboard removed = Bitboard(0)) const;
   bool lion_capture_legal(Move m, const detail::TwoLegPath& twoLegInfo, bool isCapture) const;
   Bitboard attackers_to_base(Square s, Bitboard occupied, Color c, Bitboard janggiCannons) const;
   Bitboard attackers_to_base(Square s, Bitboard occupied, Color c, Bitboard janggiCannons,
@@ -1837,16 +1839,23 @@ inline bool Position::crush_active() const {
   return limit <= 0 || gamePly / (2 * turns) < limit;
 }
 
-inline bool Position::crush_due_next() const {
+inline bool Position::crush_due_at(int ply) const {
   const int turns = crush_turns();
-  if (turns <= 0)
+  if (turns <= 0 || ply <= 0)
       return false;
   const int period = 2 * turns;
-  const int nextPly = gamePly + 1;
-  if (nextPly % period != 0)
+  if (ply % period != 0)
       return false;
   const int limit = crush_limit();
-  return limit <= 0 || nextPly / period <= limit;
+  return limit <= 0 || ply / period <= limit;
+}
+
+inline bool Position::crush_due_now() const {
+  return crush_due_at(gamePly);
+}
+
+inline bool Position::crush_due_next() const {
+  return crush_due_at(gamePly + 1);
 }
 
 inline PieceSet Position::mutually_immune_types() const {

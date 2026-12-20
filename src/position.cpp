@@ -8575,10 +8575,7 @@ Bitboard Position::crush_ring_mask(int depth) const {
 }
 
 bool Position::apply_crush(Key& k) {
-  const int period = 2 * var->crushTurns;
-  if (var->crushTurns <= 0 || gamePly <= 0 || gamePly % period != 0)
-      return false;
-  if (var->crushLimit > 0 && gamePly / period > var->crushLimit)
+  if (!crush_due_now())
       return false;
 
   const int maxDepth = std::min(int(max_rank()), int(max_file())) / 2;
@@ -10877,13 +10874,10 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
   set_check_info(st);
   st->checkersBB = compute_checkers_bb(sideToMove, st->evasionCheckersBB);
 
-  if (var->crushTurns > 0)
+  if (crush_due_now())
   {
-      const int crushPeriod = 2 * var->crushTurns;
-      const bool crushScheduled = gamePly > 0 && gamePly % crushPeriod == 0
-                               && (var->crushLimit <= 0 || gamePly / crushPeriod <= var->crushLimit);
       Value preResult = VALUE_NONE;
-      if (crushScheduled && !is_immediate_game_end(preResult))
+      if (!is_immediate_game_end(preResult))
       {
           const Key oldPieceStateKey = st->pieceStateKey;
           if (apply_crush(st->key))
@@ -11802,44 +11796,8 @@ Value Position::blast_see(Move m) const {
       if (blast_center() && moverAtBlastCenter && !(blast_immune_types() & type_of(mover)))
           removed |= square_bb(from);
 
-      auto blast_extincts = [&](Color c) {
-          if (var->extinctionValue.get(c) == VALUE_NONE)
-              return false;
-          PieceSet extinctTargets = extinction_piece_types(c);
-          PieceSet mustAppear = extinction_must_appear();
-          if (!blast_on_capture())
-              extinctTargets &= ~pseudo_royal_types();
-          if ((mustAppear & piece_set(ALL_PIECES)) && !(st->extinctionSeen[c] & piece_set(ALL_PIECES)))
-              return false;
-
-          bool allTypesExtinct = true;
-          bool anyTypeExtinct = false;
-          bool sawEligibleType = false;
-          for (PieceSet ps = extinctTargets; ps;)
-          {
-              PieceType pt = pop_lsb(ps);
-              if (!(mustAppear & piece_set(ALL_PIECES))
-                  && (mustAppear & piece_set(pt)) && !(st->extinctionSeen[c] & piece_set(pt)))
-              {
-                  allTypesExtinct = false;
-                  continue;
-              }
-              sawEligibleType = true;
-              const int remC = count_with_hand(c, pt)
-                             - popcount(removed & (pt == ALL_PIECES ? pieces(c) : pieces(c, pt)));
-              const int remOpp = count_with_hand(~c, pt)
-                               - popcount(removed & (pt == ALL_PIECES ? pieces(~c) : pieces(~c, pt)));
-              bool extinct = remC <= extinction_piece_count(c)
-                          && remOpp >= extinction_opponent_piece_count(c)
-                             + (extinction_claim() && c == ~us);
-              anyTypeExtinct |= extinct;
-              allTypesExtinct &= extinct;
-          }
-          return sawEligibleType && (extinction_all_piece_types(c) ? allTypesExtinct : anyTypeExtinct);
-      };
-
-      extinctsUs = blast_extincts(us);
-      extinctsThem = blast_extincts(~us);
+      extinctsUs = extinction_met(us, ~us, removed);
+      extinctsThem = extinction_met(~us, ~us, removed);
   }
 
   // Evaluate extinctions
@@ -12369,7 +12327,7 @@ void Position::revalidate_ep_squares(Key& k, Color stm, Square to, Piece pc) {
   st->epSquares = kept;
 }
 
-bool Position::extinction_met(Color c, Color claimSide) const {
+bool Position::extinction_met(Color c, Color claimSide, Bitboard removed) const {
 
   if (var->extinctionValue.get(c) == VALUE_NONE)
       return false;
@@ -12393,8 +12351,12 @@ bool Position::extinction_met(Color c, Color claimSide) const {
           continue;
       }
       sawEligibleType = true;
-      bool extinct = count_with_hand(c, pt) <= extinction_piece_count(c)
-                  && count_with_hand(~c, pt) >= extinction_opponent_piece_count(c)
+      const int remC = count_with_hand(c, pt)
+                     - (removed ? popcount(removed & (pt == ALL_PIECES ? pieces(c) : pieces(c, pt))) : 0);
+      const int remOpp = count_with_hand(~c, pt)
+                       - (removed ? popcount(removed & (pt == ALL_PIECES ? pieces(~c) : pieces(~c, pt))) : 0);
+      bool extinct = remC <= extinction_piece_count(c)
+                  && remOpp >= extinction_opponent_piece_count(c)
                      + (extinction_claim() && c == claimSide);
       anyTypeExtinct |= extinct;
       allTypesExtinct &= extinct;
