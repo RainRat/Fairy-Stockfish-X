@@ -235,8 +235,8 @@ while IFS= read -r line; do
 done
 MOCK
 chmod +x "$replace_engine"
-fsx_variant_catalog "$replace_engine" "$replace_ini" | grep -Fq 'var alpha' \
-  || fail "initial engine catalog missing alpha"
+replace_out=$(fsx_variant_catalog "$replace_engine" "$replace_ini")
+assert_catalog_has "$replace_out" alpha
 fsx_variant_listed_in_catalog "$replace_engine" alpha "$replace_ini" \
   || fail "initial engine catalog did not list alpha"
 ( probe_variant_available "$replace_engine" alpha "$replace_ini" ) \
@@ -255,8 +255,8 @@ while IFS= read -r line; do
 done
 MOCK
 chmod +x "$replace_engine"
-fsx_variant_catalog "$replace_engine" "$replace_ini" | grep -Fq 'var beta' \
-  || fail "replaced engine catalog still stale"
+replace_out=$(fsx_variant_catalog "$replace_engine" "$replace_ini")
+assert_catalog_has "$replace_out" beta
 fsx_variant_listed_in_catalog "$replace_engine" beta "$replace_ini" \
   || fail "replaced engine catalog did not list beta"
 if fsx_variant_listed_in_catalog "$replace_engine" alpha "$replace_ini"; then

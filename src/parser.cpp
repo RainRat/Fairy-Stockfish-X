@@ -2075,6 +2075,18 @@ bool VariantParser<DoCheck>::parse_official_options(Variant* v) {
         return false;
     }
     parse_attribute("removeConnectNByType", v->removeConnectNByType);
+    parse_attribute("crushTurns", v->crushTurns);
+    if (v->crushTurns < 0 || v->crushTurns > std::numeric_limits<int>::max() / 2) {
+        if (DoCheck)
+            std::cerr << "crushTurns - Value must be in range [0, " << std::numeric_limits<int>::max() / 2 << "]." << std::endl;
+        return false;
+    }
+    parse_attribute("crushLimit", v->crushLimit);
+    if (v->crushLimit < 0) {
+        if (DoCheck)
+            std::cerr << "crushLimit must be non-negative." << std::endl;
+        return false;
+    }
     parse_attribute("surroundCaptureOpposite", v->surroundCaptureOpposite);
     parse_attribute("surroundCaptureCount", v->surroundCaptureCount);
     if (v->surroundCaptureCount < 1 || v->surroundCaptureCount > int(SQUARE_NB)) {
@@ -2364,6 +2376,7 @@ bool VariantParser<DoCheck>::parse_official_options(Variant* v) {
     parse_attribute("antiRoyalSelfCaptureOnly", v->antiRoyalSelfCaptureOnly);
     parse_attribute("antiRoyalKingMutuallyImmune", v->antiRoyalKingMutuallyImmune);
     parse_color_setting("extinctionValue", v->extinctionValue);
+    parse_attribute("extinctionSimulValue", v->extinctionSimulValue);
     parse_attribute("extinctionClaim", v->extinctionClaim);
     parse_attribute("extinctionPseudoRoyal", v->extinctionPseudoRoyal);
     parse_attribute("dupleCheck", v->dupleCheck);
@@ -2666,8 +2679,7 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
 
     const bool wrapsTopology = v->cylindrical || v->toroidal;
     v->rebuild_piece_symbol_maps();
-    const bool hasRoyalKing = v->checking != CheckingRule::FORBIDDEN
-                           && royal_piece_slot(v) != NO_PIECE_TYPE;
+    const bool hasRoyalKing = royal_piece_slot(v) != NO_PIECE_TYPE;
 
     // pieces
     if (DoCheck)
@@ -3455,6 +3467,102 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
         {
             if (DoCheck)
                 std::cerr << "removeConnectN is incompatible with connection win conditions." << std::endl;
+            valid = false;
+        }
+    }
+
+    if (   DoCheck
+        && v->extinctionSimulValue != VALUE_NONE
+        && v->extinctionValue.get(WHITE) == VALUE_NONE
+        && v->extinctionValue.get(BLACK) == VALUE_NONE)
+    {
+        std::cerr << "extinctionSimulValue has no effect without extinctionValue." << std::endl;
+    }
+
+    if (v->crushLimit > 0 && v->crushTurns == 0)
+    {
+        if (DoCheck)
+            std::cerr << "crushLimit requires crushTurns > 0." << std::endl;
+        valid = false;
+    }
+    if (v->crushTurns > 0)
+    {
+        if (hasRoyalKing || v->pseudoRoyalTypes || v->antiRoyalTypes)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with (pseudo/anti-)royal pieces." << std::endl;
+            valid = false;
+        }
+        if (v->wallingRule != NO_WALLING)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with wallingRule." << std::endl;
+            valid = false;
+        }
+        if (v->surroundClaimExtraTurn)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with surroundClaimExtraTurn." << std::endl;
+            valid = false;
+        }
+        if (v->forcedJumpContinuation)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with forcedJumpContinuation." << std::endl;
+            valid = false;
+        }
+        if (!v->multimoves.empty() || v->progressiveMultimove)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with multimove rules." << std::endl;
+            valid = false;
+        }
+        if (v->autoMoveTypes || v->autoMoveN > 0)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with autoMoveTarget." << std::endl;
+            valid = false;
+        }
+        if (v->commitGates)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with commitGates." << std::endl;
+            valid = false;
+        }
+        if (v->potions)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with potions." << std::endl;
+            valid = false;
+        }
+        if (v->petrifyOnCaptureTypes || v->petrifyBlastPieces)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with petrifyOnCaptureTypes and petrifyBlastPieces." << std::endl;
+            valid = false;
+        }
+        if (v->edgeInsertTypes)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with edgeInsertTypes." << std::endl;
+            valid = false;
+        }
+        if (v->laserGame)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with laserGame." << std::endl;
+            valid = false;
+        }
+        if (v->gravity != NO_GRAVITY)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with gravity." << std::endl;
+            valid = false;
+        }
+        if (v->cylindrical || v->toroidal || v->hexBoard)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is not supported on wrapped or hexagonal boards." << std::endl;
             valid = false;
         }
     }

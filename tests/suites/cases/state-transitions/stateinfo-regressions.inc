@@ -216,6 +216,340 @@ customPiece1 = l:0
 twoStepMoves = l:*
 openingSelfRemoval = true
 castling = false
+
+[test-crush:chess]
+king = -
+commoner = k
+castlingKingPiece = k
+crushTurns = 1
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-crush-color:chess]
+king = -
+commoner = k
+castlingKingPiece = k
+crushTurns = 1
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+changingColorTrigger = non-capture
+changingColorPieceTypes = r
+
+[test-crush-limit:chess]
+king = -
+commoner = k
+castlingKingPiece = k
+crushTurns = 1
+crushLimit = 1
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-crush-limit-two:chess]
+king = -
+commoner = k
+castlingKingPiece = k
+crushTurns = 1
+crushLimit = 2
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-crush-drops:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+pieceDrops = true
+captureType = hand
+pocketSize = 6
+startFen = 8/8/4k3/8/4K3/4P3/8/4Q3[Q] w - - 0 1
+
+[test-blast-simul-default:nocheckatomic]
+extinctionAllPieceTypes = false
+
+[test-blast-simul-draw:nocheckatomic]
+extinctionAllPieceTypes = false
+extinctionSimulValue = draw
+
+[test-blast-simul-win:nocheckatomic]
+extinctionAllPieceTypes = false
+extinctionSimulValue = win
+
+[test-blast-simul-win-default-all:nocheckatomic]
+extinctionSimulValue = win
+
+[test-blast-same-multi:chess]
+king = -
+commoner = k
+castling = false
+extinctionValue = loss
+extinctionPieceTypes = k q
+extinctionSimulValue = win
+blastOnSameTypeCapture = true
+
+[test-blast-nocenter-simul:chess]
+king = -
+commoner = k
+castling = false
+extinctionValue = loss
+extinctionPieceTypesWhite = k
+extinctionPieceTypesBlack = k p
+extinctionSimulValue = win
+blastOnCapture = true
+blastCenter = false
+
+[test-blast-promote-simul:chess]
+king = -
+commoner = k
+castling = false
+blastOnCapture = true
+blastPromotion = true
+promotedPieceType = k:r
+extinctionValue = loss
+extinctionPieceTypes = k r
+extinctionSimulValue = win
+
+[test-blast-rifle-mover-simul:chess]
+king = -
+commoner = k
+castling = false
+rifleCapture = true
+blastOnCapture = true
+blastOnCaptureMoverCenter = true
+blastCenter = true
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-blast-rifle-adj-simul:chess]
+king = -
+commoner = k
+castling = false
+rifleCapture = true
+blastOnCapture = true
+blastCenter = true
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-blast-center-rifle-simul:chess]
+king = -
+commoner = k
+castling = false
+rifleCapture = true
+blastOnCapture = true
+blastCenter = true
+blastOrthogonals = false
+blastDiagonals = false
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-blast-capture-morph-simul:chess]
+king = -
+commoner = k
+castling = false
+captureMorph = true
+blastOnCapture = true
+blastCenter = false
+extinctionValue = loss
+extinctionPieceTypes = q
+extinctionSimulValue = draw
+
+[test-blast-pawn-promo-simul:chess]
+king = -
+commoner = k
+castling = false
+blastOnCapture = true
+blastCenter = false
+extinctionValue = loss
+extinctionPieceTypes = q
+extinctionSimulValue = draw
+
+[test-blast-selfdestruct-simul:chess]
+king = -
+commoner = k
+castling = false
+selfDestructTypes = q
+blastOnSelfDestruct = true
+blastCenter = false
+extinctionValue = loss
+extinctionPieceTypes = q
+extinctionSimulValue = draw
+
+[test-blast-surround-simul:chess]
+king = -
+commoner = k
+castling = false
+blastOnCapture = true
+blastCenter = true
+surroundCaptureOpposite = true
+extinctionValue = loss
+extinctionPieceTypes = p
+extinctionSimulValue = draw
+
+[test-surround-ep:chess]
+surroundCaptureOpposite = true
+
+[test-crush-makruk:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+countingRule = makruk
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-crush-cambodian:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+countingRule = cambodian
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-crush-asean:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+countingRule = asean
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-crush-push:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+pushingStrength = r:1
+pushingRemoves = shove
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-crush-pull:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+pullingStrength = r:1
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-crush-swap:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+adjacentSwapMoveTypes = r
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-crush-gate:seirawan]
+king = -
+commoner = k
+castlingKingPiece = k
+crushTurns = 1
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-crush-hole:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+holeRule = past
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-ext-simul-claim:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionClaim = true
+extinctionSimulValue = draw
+
+[test-ext-simul-hand:chess]
+king = -
+commoner = k
+castling = false
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+blastOnCapture = true
+pieceDrops = true
+captureType = hand
+pocketSize = 6
+
+[test-crush-clone:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+cloneMoveTypes = r
+extinctionValue = loss
+extinctionPieceTypesBlack = r
+extinctionPieceTypesWhite = k
+
+[test-crush-rifle-morph:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+rifleCapture = true
+captureMorph = true
+extinctionValue = loss
+extinctionPieceTypes = k
+
+[test-crush-piece-rifle-morph:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+customPiece1 = a:mRc^R
+captureMorph = true
+extinctionValue = loss
+extinctionPieceTypes = k
+
+[test-crush-orient:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+orientedPieceTypes = r
+extinctionValue = loss
+extinctionPieceTypes = k
+
+[test-crush-decline:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+promotionRegionWhite = *7 *8
+promotionPieceTypes = q
+promotedPieceType = p:q
+mandatoryPawnPromotion = false
+promotionDeclineRule = true
+extinctionValue = loss
+extinctionPieceTypes = k
 )ini");
     variants.parse_istream<false>(ss);
 }
@@ -1229,6 +1563,567 @@ static void test_two_step_vs_jump() {
     assert(!pos.legal(m_two_step)); // two-step blocked by friendly e3!
 }
 
+static void test_crush_state_and_undo() {
+    StateInfo root{};
+    Position pos;
+    pos.set(variants.get("test-crush"), "8/8/8/4k3/4K3/8/1P6/8 w - - 0 1",
+            false, &root, nullptr);
+    const Key rootKey = pos.key();
+    const std::string rootFen = pos.fen();
+
+    const Move m1 = make<NORMAL>(SQ_E4, SQ_D4);
+    const Move m2 = make<NORMAL>(SQ_E5, SQ_D5);
+    const Move m3 = make<NORMAL>(SQ_D4, SQ_E4);
+    const Move m4 = make<NORMAL>(SQ_D5, SQ_E5);
+    StateInfo s1{}, s2{}, s3{}, s4{};
+    assert(pos.legal(m1));
+    pos.do_move(m1, s1);
+    assert(pos.wall_squares() == Bitboard(0));
+    assert(pos.piece_on(SQ_B2) == make_piece(WHITE, PAWN));
+
+    assert(pos.legal(m2));
+    pos.do_move(m2, s2);
+    assert(pos.wall_squares() & square_bb(SQ_A1));
+    assert(pos.wall_squares() & square_bb(SQ_H8));
+    assert(!(pos.wall_squares() & square_bb(SQ_B2)));
+    assert(pos.piece_on(SQ_B2) == make_piece(WHITE, PAWN));
+    const std::string afterFirstCrush = pos.fen();
+
+    StateInfo reloadedState{};
+    Position reloaded;
+    reloaded.set(variants.get("test-crush"), afterFirstCrush, false, &reloadedState, nullptr);
+    assert(reloaded.fen() == afterFirstCrush);
+    assert(reloaded.key() == pos.key());
+    assert(reloaded.wall_squares() == pos.wall_squares());
+    assert(reloaded.piece_on(SQ_B2) == make_piece(WHITE, PAWN));
+
+    assert(pos.legal(m3));
+    pos.do_move(m3, s3);
+    assert(!(pos.wall_squares() & square_bb(SQ_B2)));
+    assert(pos.legal(m4));
+    pos.do_move(m4, s4);
+    assert(pos.wall_squares() & square_bb(SQ_B2));
+    assert(pos.piece_on(SQ_B2) == NO_PIECE);
+    assert(pos.wall_squares() & square_bb(SQ_G2));
+    assert(!(pos.wall_squares() & square_bb(SQ_E4)));
+
+    pos.undo_move(m4);
+    pos.undo_move(m3);
+    assert(pos.fen() == afterFirstCrush);
+    assert(pos.wall_squares() == reloaded.wall_squares());
+    assert(pos.key() == reloaded.key());
+    pos.undo_move(m2);
+    pos.undo_move(m1);
+    assert(pos.fen() == rootFen);
+    assert(pos.key() == rootKey);
+    assert(pos.wall_squares() == Bitboard(0));
+    assert(pos.piece_on(SQ_B2) == make_piece(WHITE, PAWN));
+
+    Position castlingPos;
+    StateInfo castleRoot{}, castleNext{}, castleReply{};
+    castlingPos.set(variants.get("test-crush"),
+                    "r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1",
+                    false, &castleRoot, nullptr);
+    const Move whitePawn = make<NORMAL>(SQ_E2, SQ_E4);
+    const Move blackPawn = make<NORMAL>(SQ_E7, SQ_E5);
+    assert(castlingPos.can_castle(ANY_CASTLING));
+    assert(castlingPos.legal(whitePawn));
+    castlingPos.do_move(whitePawn, castleNext);
+    assert(castlingPos.can_castle(ANY_CASTLING));
+    assert(castlingPos.legal(blackPawn));
+    castlingPos.do_move(blackPawn, castleReply);
+    assert(!castlingPos.can_castle(ANY_CASTLING));
+    assert(castlingPos.piece_on(SQ_E1) == NO_PIECE);
+    assert(castlingPos.piece_on(SQ_A1) == NO_PIECE);
+    castlingPos.undo_move(blackPawn);
+    assert(castlingPos.can_castle(ANY_CASTLING));
+    castlingPos.undo_move(whitePawn);
+    assert(castlingPos.can_castle(ANY_CASTLING));
+
+    Position colorPos;
+    StateInfo colorRoot{}, colorNext{};
+    colorPos.set(variants.get("test-crush-color"),
+                 "8/8/4k3/8/3K4/8/4r3/8 b - - 0 1", false, &colorRoot, nullptr);
+    const Key colorKey = colorPos.key();
+    const std::string colorFen = colorPos.fen();
+    const Move colorMove = make<NORMAL>(SQ_E2, SQ_E1);
+    assert(colorPos.legal(colorMove));
+    colorPos.do_move(colorMove, colorNext);
+    assert(colorPos.wall_squares() & square_bb(SQ_E1));
+    assert(colorPos.piece_on(SQ_E1) == NO_PIECE);
+    assert(colorPos.piece_on(SQ_E2) == NO_PIECE);
+    colorPos.undo_move(colorMove);
+    assert(colorPos.fen() == colorFen);
+    assert(colorPos.key() == colorKey);
+    assert(colorPos.piece_on(SQ_E2) == make_piece(BLACK, ROOK));
+}
+
+static void test_crush_limit_boundary() {
+    Position pos;
+    StateInfo root{}, s1{}, s2{};
+    pos.set(variants.get("test-crush-limit"), "8/8/8/4k3/4K3/8/1P6/8 w - - 0 1",
+            false, &root, nullptr);
+    const Key rootKey = pos.key();
+    const std::string rootFen = pos.fen();
+
+    const Move m1 = make<NORMAL>(SQ_E4, SQ_D4);
+    const Move m2 = make<NORMAL>(SQ_E5, SQ_D5);
+    assert(pos.legal(m1));
+    pos.do_move(m1, s1);
+    const Key beforeLimitKey = pos.key();
+    const std::string beforeLimitFen = pos.fen();
+
+    Position reloadBefore;
+    StateInfo reloadBeforeState{};
+    reloadBefore.set(variants.get("test-crush-limit"), beforeLimitFen, false, &reloadBeforeState, nullptr);
+    assert(reloadBefore.fen() == beforeLimitFen);
+    assert(reloadBefore.key() == beforeLimitKey);
+
+    assert(pos.legal(m2));
+    pos.do_move(m2, s2);
+    const Key afterLimitKey = pos.key();
+    const std::string afterLimitFen = pos.fen();
+    assert(pos.wall_squares() & square_bb(SQ_A1));
+    assert(!(pos.wall_squares() & square_bb(SQ_B2)));
+
+    Position reloadAfter;
+    StateInfo reloadAfterState{};
+    reloadAfter.set(variants.get("test-crush-limit"), afterLimitFen, false, &reloadAfterState, nullptr);
+    assert(reloadAfter.fen() == afterLimitFen);
+    assert(reloadAfter.key() == afterLimitKey);
+
+    pos.undo_move(m2);
+    assert(pos.fen() == beforeLimitFen);
+    assert(pos.key() == beforeLimitKey);
+    StateInfo s2Again{};
+    pos.do_move(m2, s2Again);
+    assert(pos.fen() == afterLimitFen);
+    assert(pos.key() == afterLimitKey);
+
+    const Move cycle[] = {
+        make<NORMAL>(SQ_D4, SQ_E4), make<NORMAL>(SQ_D5, SQ_E5),
+        make<NORMAL>(SQ_E4, SQ_D4), make<NORMAL>(SQ_E5, SQ_D5)
+    };
+    StateInfo cycleStates[4];
+    for (int i = 0; i < 4; ++i)
+    {
+        assert(pos.legal(cycle[i]));
+        pos.do_move(cycle[i], cycleStates[i]);
+    }
+    assert(pos.key() == afterLimitKey);
+    assert(pos.state()->repetition != 0);
+    pos.undo_move(cycle[3]);
+    pos.undo_move(cycle[2]);
+    pos.undo_move(cycle[1]);
+    pos.undo_move(cycle[0]);
+    pos.undo_move(m2);
+    pos.undo_move(m1);
+    assert(pos.fen() == rootFen);
+    assert(pos.key() == rootKey);
+}
+
+static void test_crush_review_regressions() {
+    // Finite crushLimit mixes the absolute ply, so positions with different
+    // remaining collapse counts cannot share a same-phase key.
+    Position first, second;
+    StateInfo firstState{}, secondState{};
+    first.set(variants.get("test-crush-limit-two"),
+              "8/8/4k3/8/8/8/1K6/8 w - - 0 1", false, &firstState, nullptr);
+    second.set(variants.get("test-crush-limit-two"),
+               "8/8/4k3/8/8/8/1K6/8 w - - 0 2", false, &secondState, nullptr);
+    assert(first.key() != second.key());
+
+    // Capturing the enemy commoner king in a drop variant ends the game by
+    // extinction, transfers the captured commoner to hand, and undoes cleanly.
+    {
+        Position pos;
+        StateInfo root{}, next{};
+        const std::string rootFen = "8/8/4k3/4R3/8/4K3/8/8[] w - - 0 1";
+        pos.set(variants.get("test-crush-drops"), rootFen, false, &root, nullptr);
+        const Key rootKey = pos.key();
+        const Move m = make<NORMAL>(SQ_E5, SQ_E6);
+        assert(pos.legal(m));
+        pos.do_move(m, next);
+        assert(pos.fen() == "8/8/4R3/8/8/4K3/8/8[K] b - - 0 1");
+        assert(pos.count_in_hand(WHITE, COMMONER) == 1);
+        assert(pos.count_in_hand(BLACK, COMMONER) == 0);
+        assert(pos.is_immediate_game_end());
+        pos.undo_move(m);
+        assert(pos.fen() == rootFen);
+        assert(pos.key() == rootKey);
+        assert(pos.count_in_hand(WHITE, COMMONER) == 0);
+        assert(pos.count_in_hand(BLACK, COMMONER) == 0);
+    }
+
+    // extinctionSimulValue governs both immediate adjudication and blast SEE
+    // when both sides go extinct simultaneously.
+    {
+        const std::string blastFen = "8/8/8/8/3kK3/4r3/8/8 w - - 0 1";
+        const Move blastMove = make<NORMAL>(SQ_E4, SQ_E3);
+        Position pos;
+        StateInfo root{}, next{};
+        Value res = VALUE_NONE;
+
+        pos.set(variants.get("nocheckatomic"), blastFen, false, &root, nullptr);
+        pos.do_move(blastMove, next);
+        assert(pos.is_immediate_game_end(res) && res == mate_in(0));
+
+        pos.set(variants.get("test-blast-simul-default"), blastFen, false, &root, nullptr);
+        assert(!pos.see_ge(blastMove, VALUE_ZERO));
+        pos.do_move(blastMove, next);
+        assert(pos.is_immediate_game_end(res) && res == mate_in(0));
+
+        pos.set(variants.get("test-blast-simul-draw"), blastFen, false, &root, nullptr);
+        assert(pos.see_ge(blastMove, VALUE_ZERO));
+        assert(!pos.see_ge(blastMove, Value(1)));
+        pos.do_move(blastMove, next);
+        assert(pos.is_immediate_game_end(res) && res == VALUE_DRAW);
+
+        pos.set(variants.get("test-blast-simul-win"), blastFen, false, &root, nullptr);
+        assert(pos.see_ge(blastMove, Value(1)));
+        pos.do_move(blastMove, next);
+        assert(pos.is_immediate_game_end(res) && res == mated_in(0));
+
+        // Default extinctionAllPieceTypes=true with a single extinction type
+        // honors extinctionSimulValue in SEE when the last copies are blasted,
+        // and does not falsely trigger extinction when an extra copy survives.
+        pos.set(variants.get("test-blast-simul-win-default-all"), blastFen, false, &root, nullptr);
+        assert(pos.see_pruning_unreliable(blastMove, false));
+        assert(pos.see_ge(blastMove, Value(1)));
+        pos.do_move(blastMove, next);
+        assert(pos.is_immediate_game_end(res) && res == mated_in(0));
+
+        pos.set(variants.get("test-blast-simul-win-default-all"),
+                "7k/8/8/8/3kK3/4r3/8/8 w - - 0 1", false, &root, nullptr);
+        assert(!pos.see_ge(blastMove, VALUE_ZERO));
+
+        // Multi-type extinctionAllPieceTypes=true under blastOnSameTypeCapture
+        // and blastCenter=false directly captured targets must both be modeled
+        // in blast_see() and exempt from SEE pruning.
+        const Move pawnBlast = make<NORMAL>(SQ_D3, SQ_E4);
+        pos.set(variants.get("test-blast-same-multi"),
+                "8/1p6/p7/3QRq2/3Kpk2/3P4/8/8 w - - 0 2", false, &root, nullptr);
+        assert(pos.see_pruning_unreliable(pawnBlast, false));
+        assert(pos.see_ge(pawnBlast, Value(1)));
+        pos.do_move(pawnBlast, next);
+        assert(pos.is_immediate_game_end(res) && res == mated_in(0));
+
+        pos.set(variants.get("test-blast-nocenter-simul"),
+                "8/8/8/8/3Kpk2/3P4/8/8 w - - 0 1", false, &root, nullptr);
+        assert(pos.see_pruning_unreliable(pawnBlast, false));
+        assert(pos.see_ge(pawnBlast, Value(1)));
+        pos.do_move(pawnBlast, next);
+        assert(pos.is_immediate_game_end(res) && res == mated_in(0));
+
+        // Blast promotion converts blasted pieces instead of removing them, so
+        // blast_see() must not report a terminal win when play continues.
+        const Move promoteBlast = make<NORMAL>(SQ_D3, SQ_D4);
+        pos.set(variants.get("test-blast-promote-simul"),
+                "8/8/8/4k3/3p4/2KQ4/8/8 w - - 0 1", false, &root, nullptr);
+        assert(pos.see_pruning_unreliable(promoteBlast, false));
+        assert(!pos.see_ge(promoteBlast, VALUE_MATE_IN_MAX_PLY));
+        pos.do_move(promoteBlast, next);
+        assert(pos.fen() == "8/8/8/4r3/8/2R5/8/8 b - - 0 1");
+        assert(!pos.is_immediate_game_end(res));
+
+        // Rifle captures keep the shooter on `from`; blast_see() must still
+        // count `from` when removed as blast center or adjacent blast victim.
+        const Move rifleBlast = make<NORMAL>(SQ_E4, SQ_E5);
+        for (const char* varName : {"test-blast-rifle-mover-simul", "test-blast-rifle-adj-simul"})
+        {
+            pos.set(variants.get(varName), "8/8/8/4k3/4K3/8/8/8 w - - 0 1", false, &root, nullptr);
+            assert(pos.see_pruning_unreliable(rifleBlast, false));
+            assert(pos.see_ge(rifleBlast, VALUE_ZERO));
+            assert(!pos.see_ge(rifleBlast, Value(1)));
+            pos.do_move(rifleBlast, next);
+            assert(pos.is_immediate_game_end(res) && res == VALUE_DRAW);
+        }
+
+        // Center-only rifle capture (no orthogonal/diagonal blast) leaves the
+        // shooter alive on `from`, so blast_see() must score a win, not draw.
+        pos.set(variants.get("test-blast-center-rifle-simul"),
+                "8/8/8/4k3/4K3/8/8/8 w - - 0 1", false, &root, nullptr);
+        assert(pos.see_pruning_unreliable(rifleBlast, false));
+        assert(pos.blast_see(rifleBlast) >= VALUE_MATE_IN_MAX_PLY);
+        pos.do_move(rifleBlast, next);
+        assert(pos.piece_on(SQ_E4) == make_piece(WHITE, COMMONER));
+        assert(pos.is_immediate_game_end(res) && res == mated_in(0));
+
+        // captureMorph turns the capturing rook into a queen before the blast,
+        // so blast_see() must skip the pre-move count estimate instead of
+        // predicting a simultaneous-extinction draw.
+        const Move morphBlast = make<NORMAL>(SQ_F1, SQ_F4);
+        pos.set(variants.get("test-blast-capture-morph-simul"),
+                "8/8/8/8/4Qq2/8/8/5R2 w - - 0 1", false, &root, nullptr);
+        assert(pos.see_pruning_unreliable(morphBlast, false));
+        assert(pos.blast_see(morphBlast) != VALUE_DRAW);
+        pos.do_move(morphBlast, next);
+        assert(pos.fen() == "8/8/8/8/5Q2/8/8/8 b - - 0 1");
+        assert(pos.is_immediate_game_end(res) && res == mated_in(0));
+
+        // Standard pawn promotion to queen survives a blastCenter=false blast,
+        // so blast_see() must skip the pre-move count estimate rather than
+        // predicting a simultaneous-extinction draw.
+        const Move promoBlast = make<PROMOTION>(SQ_E7, SQ_F8, QUEEN);
+        pos.set(variants.get("test-blast-pawn-promo-simul"),
+                "4Qq2/4P3/8/8/8/8/8/8 w - - 0 1", false, &root, nullptr);
+        assert(pos.see_pruning_unreliable(promoBlast, false));
+        assert(pos.blast_see(promoBlast) != VALUE_DRAW);
+        pos.do_move(promoBlast, next);
+        assert(pos.fen() == "5Q2/8/8/8/8/8/8/8 b - - 0 1");
+        assert(pos.is_immediate_game_end(res) && res == mated_in(0));
+
+        // Self-destruct removes the mover unconditionally even with
+        // blastCenter=false, so blast_see() must count it in simultaneous loss.
+        const Move sdBlast = make<SPECIAL>(SQ_E4, SQ_E4, QUEEN);
+        pos.set(variants.get("test-blast-selfdestruct-simul"),
+                "8/8/8/4q3/4Q3/8/8/8 w - - 0 1", false, &root, nullptr);
+        assert(pos.see_pruning_unreliable(sdBlast, false));
+        assert(pos.blast_see(sdBlast) == VALUE_DRAW);
+        pos.do_move(sdBlast, next);
+        assert(pos.is_immediate_game_end(res) && res == VALUE_DRAW);
+
+        // Custodial capture removes an adjacent pawn immune to non-center blast,
+        // so blast_see() must skip the pre-move count estimate rather than
+        // scoring a one-sided loss.
+        const Move surroundBlast = make<NORMAL>(SQ_C3, SQ_D4);
+        pos.set(variants.get("test-blast-surround-simul"),
+                "8/8/8/8/1Rpr4/2P5/8/8 w - - 0 1", false, &root, nullptr);
+        assert(pos.see_pruning_unreliable(surroundBlast, false));
+        assert(pos.blast_see(surroundBlast) > -VALUE_MATE_IN_MAX_PLY);
+        pos.do_move(surroundBlast, next);
+        assert(pos.is_immediate_game_end(res) && res == VALUE_DRAW);
+    }
+
+    // Any post-move effect that removes the only en passant attacker (here a
+    // custodial capture on c5) must clear the EP right and its Zobrist term.
+    {
+        Position pos, reload;
+        StateInfo root{}, next{}, reloadState{};
+        pos.set(variants.get("test-surround-ep"),
+                "4k3/1p6/8/2Pr4/8/8/8/4K3 b - - 0 1", false, &root, nullptr);
+        const Move m = make<NORMAL>(SQ_B7, SQ_B5);
+        assert(pos.legal(m));
+        pos.do_move(m, next);
+        assert(pos.ep_squares() == Bitboard(0));
+        assert(pos.piece_on(SQ_C5) == NO_PIECE);
+        const std::string fenAfter = pos.fen();
+        reload.set(variants.get("test-surround-ep"), fenAfter, false, &reloadState, nullptr);
+        assert(pos.key() == reload.key());
+    }
+
+    auto parse_uci = [](const Position& p, const char* uci) {
+        std::string str(uci);
+        return UCI::to_move(p, str);
+    };
+
+    // Counting-rule bookkeeping must stay symmetric when a collapse crushes
+    // the mover's own last pawn or non-king piece (leaving the mover bare).
+    {
+        auto check_counting_case = [&](const char* varName, const std::string& fen,
+                                       const char* uci1, const char* uci2,
+                                       int expectedLimit, int expectedPly) {
+            Position pos, reload;
+            StateInfo root{}, s1{}, s2{}, rState{};
+            pos.set(variants.get(varName), fen, false, &root, nullptr);
+            const Move m1 = parse_uci(pos, uci1);
+            assert(m1 != MOVE_NONE && pos.legal(m1));
+            pos.do_move(m1, s1);
+            const std::string fen1 = pos.fen();
+            const Key key1 = pos.key();
+            const int lim1 = pos.state()->countingLimit;
+            const int ply1 = pos.state()->countingPly;
+
+            const Move m2 = parse_uci(pos, uci2);
+            assert(m2 != MOVE_NONE && pos.legal(m2));
+            pos.do_move(m2, s2);
+            assert(pos.state()->countingLimit == expectedLimit);
+            assert(pos.state()->countingPly == expectedPly);
+            const std::string fen2 = pos.fen();
+            reload.set(variants.get(varName), fen2, false, &rState, nullptr);
+            assert(reload.fen() == fen2);
+            assert(reload.state()->countingLimit == expectedLimit);
+            assert(reload.state()->countingPly == expectedPly);
+
+            pos.undo_move(m2);
+            assert(pos.fen() == fen1);
+            assert(pos.key() == key1);
+            assert(pos.state()->countingLimit == lim1);
+            assert(pos.state()->countingPly == ply1);
+        };
+
+        // Makruk: Black's own pawn crushed leaves Black bare vs White K+R (32, ply 5).
+        check_counting_case("test-crush-makruk", "8/p3k3/8/8/3RK3/8/8/8 w - - 0 1", "d4d5", "e7e6", 32, 5);
+        // Makruk: Black's own rook crushed during active 128 board honor switches to 32, ply 5.
+        check_counting_case("test-crush-makruk", "8/r3k3/8/8/3RK3/8/8/8 w - - 0 1", "d4d5", "e7f7", 32, 5);
+        // Cambodian: Black's own pawn crushed during active 126 board honor switches to 30, ply 5.
+        check_counting_case("test-crush-cambodian", "8/p3k3/8/8/3RK3/8/8/8 w - - 0 1", "d4d5", "e7e6", 30, 5);
+        // ASEAN: Black's own pawn crushed starts counting at limit 32, ply 0.
+        check_counting_case("test-crush-asean", "8/p3k3/8/8/3RK3/8/8/8 w - - 0 1", "d4d5", "e7e6", 32, 0);
+    }
+
+    // Push (rim crush + shove eject), pull, swap, gating, and holeRule round-trip
+    // cleanly through do_move/undo_move and FEN reload on collapse plies.
+    {
+        auto check_crush_roundtrip = [&](const char* varName, const std::string& fen,
+                                         const char* uci1, const char* uci2) {
+            Position pos, reload;
+            StateInfo root{}, s1{}, s2{}, rState{};
+            pos.set(variants.get(varName), fen, false, &root, nullptr);
+            const Move m1 = parse_uci(pos, uci1);
+            assert(m1 != MOVE_NONE && pos.legal(m1));
+            pos.do_move(m1, s1);
+            const std::string fen1 = pos.fen();
+            const Key key1 = pos.key();
+            const Bitboard walls1 = pos.wall_squares();
+            const Bitboard holes1 = pos.hole_squares();
+            const Bitboard dead1 = pos.dead_squares();
+            const Bitboard gatesW1 = pos.state()->gatesBB[WHITE];
+            const Bitboard gatesB1 = pos.state()->gatesBB[BLACK];
+            const Key psKey1 = pos.state()->pieceStateKey;
+            const Bitboard deferred1 = pos.state()->promotionDeferred;
+            const Bitboard orient0_1 = pos.state()->orientationBB[0];
+            const Bitboard orient1_1 = pos.state()->orientationBB[1];
+
+            const Move m2 = parse_uci(pos, uci2);
+            assert(m2 != MOVE_NONE && pos.legal(m2));
+            pos.do_move(m2, s2);
+            const std::string fen2 = pos.fen();
+            const Key key2 = pos.key();
+            reload.set(variants.get(varName), fen2, false, &rState, nullptr);
+            assert(reload.fen() == fen2);
+            assert(reload.key() == key2);
+            assert(reload.wall_squares() == pos.wall_squares());
+            assert(reload.hole_squares() == pos.hole_squares());
+            assert(reload.dead_squares() == pos.dead_squares());
+            assert(reload.state()->promotionDeferred == pos.state()->promotionDeferred);
+            assert(reload.state()->orientationBB[0] == pos.state()->orientationBB[0]);
+            assert(reload.state()->orientationBB[1] == pos.state()->orientationBB[1]);
+
+            pos.undo_move(m2);
+            assert(pos.fen() == fen1);
+            assert(pos.key() == key1);
+            assert(pos.wall_squares() == walls1);
+            assert(pos.hole_squares() == holes1);
+            assert(pos.dead_squares() == dead1);
+            assert(pos.state()->gatesBB[WHITE] == gatesW1);
+            assert(pos.state()->gatesBB[BLACK] == gatesB1);
+            assert(pos.state()->pieceStateKey == psKey1);
+            assert(pos.state()->promotionDeferred == deferred1);
+            assert(pos.state()->orientationBB[0] == orient0_1);
+            assert(pos.state()->orientationBB[1] == orient1_1);
+        };
+
+        check_crush_roundtrip("test-crush-push", "8/8/4k3/8/2Pr4/8/4K3/8 w - - 0 1", "e2e3", "d4b4");
+        check_crush_roundtrip("test-crush-push", "8/8/4k3/8/1Pr5/8/4K3/8 w - - 0 1", "e2e3", "c4a4");
+        check_crush_roundtrip("test-crush-pull", "8/8/4k3/8/2rP4/8/4K3/8 w - - 0 1", "e2e3", "c4b4");
+        check_crush_roundtrip("test-crush-swap", "8/8/4k3/8/2rP4/8/4K3/8 w - - 0 1", "e2e3", "c4d4s");
+        check_crush_roundtrip("test-crush-gate",
+                              "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[HEhe] w KQBCDFGkqbcdfg - 0 1",
+                              "b1c3h", "b8c6e");
+        check_crush_roundtrip("test-crush-hole", "8/8/4k3/8/4K3/8/r7/8 w - - 0 1", "e4d4", "a2b2");
+        check_crush_roundtrip("test-crush-hole", "8/8/4k3/8/4K3/7^/r6_/8 w - - 0 1", "e4d4", "a2b2");
+        check_crush_roundtrip("test-crush-orient", "r7/8/4k3/8/4K3/8/8/8 w - - 0 1", "e4d4", "e6d6");
+        check_crush_roundtrip("test-crush-decline", "8/4k3/P7/8/4K3/8/8/8 w - - 0 1", "a6a7", "e7d7");
+    }
+
+    // Verify extinctionSimulValue interacts cleanly with extinctionClaim and capturesToHand.
+    {
+        Position pos;
+        StateInfo root{}, s1{}, s2{};
+        Value res = VALUE_NONE;
+
+        pos.set(variants.get("test-ext-simul-claim"), "4k3/8/8/8/8/8/8/4K3 w - - 0 1", false, &root, nullptr);
+        pos.do_move(parse_uci(pos, "e1d1"), s1);
+        pos.do_move(parse_uci(pos, "e8d8"), s2);
+        // White (stm) cannot claim with zero Black commoners remaining; Black is extinct -> White wins.
+        assert(pos.is_immediate_game_end(res) && res == mate_in(0));
+
+        pos.set(variants.get("test-ext-simul-hand"), "8/8/8/8/3kK3/4p3/8/8[] w - - 0 1", false, &root, nullptr);
+        pos.do_move(parse_uci(pos, "e4e3"), s1);
+        // Captured Black commoner converts to White's hand [KKP]; only Black is extinct -> White wins.
+        assert(pos.fen() == "8/8/8/8/8/8/8/8[KKP] b - - 0 1");
+        assert(pos.is_immediate_game_end(res) && res == mated_in(0));
+    }
+
+    // Undoing a clone or morphed rifle shot whose origin was removed by a
+    // collapse must restore exact piece types, counts, bitboards, and sibling
+    // move generation (st->wasCloneMove / st->wasRifleShot).
+    {
+        Position pos;
+        StateInfo root{}, s1{}, s2{};
+        Value res = VALUE_NONE;
+
+        pos.set(variants.get("test-crush-clone"), "r7/8/8/8/4K3/8/8/8 b - - 0 1", false, &root, nullptr);
+        const Bitboard wOcc0 = pos.pieces(WHITE);
+        const Bitboard bOcc0 = pos.pieces(BLACK);
+        const Bitboard rOcc0 = pos.pieces(ROOK);
+        const Bitboard allOcc0 = pos.pieces();
+        const Move mClone1 = parse_uci(pos, "a8a1c");
+        const Move mClone2 = parse_uci(pos, "a8a2c");
+        assert(mClone1 != MOVE_NONE && pos.legal(mClone1));
+        assert(mClone2 != MOVE_NONE && pos.legal(mClone2));
+        pos.do_move(mClone1, s1);
+        assert(pos.pos_is_ok());
+        assert(pos.is_immediate_game_end(res) && res == mate_in(0));
+        pos.undo_move(mClone1);
+        assert(pos.pos_is_ok());
+        assert(pos.piece_on(SQ_A8) == B_ROOK && pos.piece_on(SQ_A1) == NO_PIECE);
+        assert(pos.count<ROOK>(BLACK) == 1 && pos.count<ALL_PIECES>(BLACK) == 1);
+        assert(pos.pieces(WHITE) == wOcc0 && pos.pieces(BLACK) == bOcc0);
+        assert(pos.pieces(ROOK) == rOcc0 && pos.pieces() == allOcc0);
+        // Next sibling must also see Black extinct with zero White replies.
+        pos.do_move(mClone2, s2);
+        assert(pos.pos_is_ok());
+        assert(pos.count<ROOK>(BLACK) == 0);
+        assert(pos.is_immediate_game_end(res) && res == mate_in(0));
+        assert(MoveList<LEGAL>(pos).size() == 0);
+        pos.undo_move(mClone2);
+        assert(pos.pos_is_ok());
+
+        auto check_rifle_morph_undo = [&](const char* varName, const std::string& fen, Piece expectedShooter) {
+            const Variant* v = variants.get(varName);
+            assert(v != nullptr);
+            UCI::init_variant(v);
+            Position p, direct;
+            StateInfo r0{}, st1{}, st2{}, d0{}, ds1{};
+            p.set(v, fen, false, &r0, nullptr);
+            direct.set(v, fen, false, &d0, nullptr);
+            const PieceType shooterPt = type_of(expectedShooter);
+            const Bitboard w0 = p.pieces(WHITE);
+            const Bitboard b0 = p.pieces(BLACK);
+            const Bitboard s0 = p.pieces(shooterPt);
+            const Bitboard n0 = p.pieces(KNIGHT);
+            const Bitboard a0 = p.pieces();
+            const Move shot = parse_uci(p, "a4a2");
+            const Move sib = parse_uci(p, "a4b4");
+            assert(shot != MOVE_NONE && p.legal(shot));
+            assert(sib != MOVE_NONE && p.legal(sib));
+
+            p.do_move(shot, st1);
+            assert(p.pos_is_ok());
+            assert(p.piece_on(SQ_A4) == NO_PIECE && p.piece_on(SQ_A2) == NO_PIECE);
+            p.undo_move(shot);
+            assert(p.pos_is_ok());
+            assert(p.piece_on(SQ_A4) == expectedShooter && p.piece_on(SQ_A2) == W_KNIGHT);
+            assert(p.count(BLACK, shooterPt) == 1 && p.count<KNIGHT>(BLACK) == 0);
+            assert(p.pieces(WHITE) == w0 && p.pieces(BLACK) == b0);
+            assert(p.pieces(shooterPt) == s0 && p.pieces(KNIGHT) == n0 && p.pieces() == a0);
+
+            p.do_move(sib, st2);
+            direct.do_move(sib, ds1);
+            assert(p.pos_is_ok());
+            assert(p.fen() == direct.fen() && p.key() == direct.key());
+            assert(MoveList<LEGAL>(p).size() == MoveList<LEGAL>(direct).size());
+            p.undo_move(sib);
+            assert(p.pos_is_ok());
+        };
+
+        check_rifle_morph_undo("test-crush-rifle-morph", "8/8/5k2/8/r7/4K3/N7/8 b - - 0 1", B_ROOK);
+        check_rifle_morph_undo("test-crush-piece-rifle-morph", "8/8/5k2/8/a7/4K3/N7/8 b - - 0 1", make_piece(BLACK, CUSTOM_PIECES));
+    }
+}
+
 int main() {
     init_test_engine();
     load_variants();
@@ -1266,6 +2161,9 @@ int main() {
     test_hook_royal_attacks();
     test_blast_capture_evasion_to_two_leg_check();
     test_via_only_capture_effects();
+    test_crush_state_and_undo();
+    test_crush_limit_boundary();
+    test_crush_review_regressions();
     return 0;
 }
 EOF

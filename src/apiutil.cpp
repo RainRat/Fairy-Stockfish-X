@@ -352,6 +352,8 @@ std::string variant_info_json(const std::string& name) {
     field(movement, b, "pass", color_bools(v.pass[WHITE], v.pass[BLACK]));
     field(movement, b, "passOnStalemate", color_bools(v.passOnStalemate[WHITE], v.passOnStalemate[BLACK]));
     field(movement, b, "gravity", quote(gravity_name(v.gravity)));
+    field(movement, b, "crushTurns", std::to_string(v.crushTurns));
+    field(movement, b, "crushLimit", std::to_string(v.crushLimit));
     field(movement, b, "mustCapture", boolean(v.mustCapture));
     field(movement, b, "immobilityIllegal", boolean(v.immobilityIllegal));
     field(movement, b, "freezePieceTypes", piece_set_json(v.freezePieceTypes));
@@ -507,6 +509,7 @@ std::string variant_info_json(const std::string& name) {
     std::ostringstream extinction; extinction << '{'; b = true;
     field(extinction, b, "value", quote(value_name(v.extinctionValue)));
     field(extinction, b, "valueByColor", color_ints(int(v.extinctionValue[WHITE]), int(v.extinctionValue[BLACK])));
+    field(extinction, b, "simulValue", quote(value_name(v.extinctionSimulValue)));
     field(extinction, b, "claim", boolean(v.extinctionClaim));
     field(extinction, b, "pseudoRoyal", boolean(v.extinctionPseudoRoyal));
     field(extinction, b, "pseudoRoyalTypes", piece_set_json(v.pseudoRoyalTypes));

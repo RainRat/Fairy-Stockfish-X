@@ -395,10 +395,20 @@ struct StateInfoDerived {
 };
 
 struct MoveUndoInfo {
+  // Largest collapsible ring perimeter is 2 * (FILE_NB + RANK_NB) - 4 (+4 slack).
+  static constexpr int MAX_CRUSH_PIECES = 2 * (FILE_NB + RANK_NB);
+  static_assert(SQUARE_NB <= UINT16_MAX,
+                "crushedPieceSquares requires SQUARE_NB to fit in uint16_t");
   Bitboard   bycatchSquares = Bitboard(0);
   Bitboard   trapRemoved = Bitboard(0);
   Bitboard   libertySelfRemoved = Bitboard(0);
   PackedReversiblePiece bycatchPieces[SQUARE_NB];
+  // Pieces removed by crushTurns are restored before all other move effects
+  // on undo, so they use dedicated LIFO storage rather than bycatchPieces.
+  uint16_t   crushedPieceSquares[MAX_CRUSH_PIECES] = {};
+  PackedReversiblePiece crushedPieceStates[MAX_CRUSH_PIECES];
+  uint8_t    crushedPieceOrientations[MAX_CRUSH_PIECES] = {};
+  int        crushedCount = 0;
   Bitboard   blastPromotedSquares = Bitboard(0);
   Bitboard   laserTransformedSquares = Bitboard(0);
   ReversiblePieceOnSquare captured;
@@ -423,6 +433,8 @@ struct MoveUndoInfo {
   bool       pass = false;
   bool       forcedJumpHasFollowup = false;
   bool       didPull = false;
+  bool       wasRifleShot = false;
+  bool       wasCloneMove = false;
   Piece      replacedPiece = NO_PIECE;
   Piece      replacedUnpromoted = NO_PIECE;
   bool       replacedPromoted = false;
@@ -435,6 +447,7 @@ struct MoveUndoInfo {
 
   void clear() {
     bycatchSquares = Bitboard(0);
+    crushedCount = 0;
     trapRemoved = Bitboard(0);
     libertySelfRemoved = Bitboard(0);
     for (auto& saved : bycatchPieces)
@@ -468,11 +481,14 @@ struct MoveUndoInfo {
     pass = false;
     forcedJumpHasFollowup = false;
     didPull = false;
+    wasRifleShot = false;
+    wasCloneMove = false;
   }
 
 #ifndef NDEBUG
   bool empty() const {
     return bycatchSquares == Bitboard(0)
+        && crushedCount == 0
         && trapRemoved == Bitboard(0)
         && libertySelfRemoved == Bitboard(0)
         && blastPromotedSquares == Bitboard(0)
@@ -500,6 +516,8 @@ struct MoveUndoInfo {
         && !pass
         && !forcedJumpHasFollowup
         && !didPull
+        && !wasRifleShot
+        && !wasCloneMove
         && replacedPiece == NO_PIECE
         && replacedUnpromoted == NO_PIECE
         && !replacedPromoted
@@ -700,6 +718,14 @@ public:
   Bitboard blast_squares(Square to) const;
   int remove_connect_n() const;
   bool remove_connect_n_by_type() const;
+  int crush_turns() const;
+  int crush_limit() const;
+  bool crush_enabled() const;
+  static bool crush_active_at(int ply, int crushTurns, int crushLimit);
+  bool crush_active() const;
+  bool crush_due_at(int ply) const;
+  bool crush_due_now() const;
+  bool crush_due_next() const;
   PieceSet mutually_immune_types() const;
   bool surround_capture_opposite() const;
   bool surround_capture_intervene() const;
@@ -910,6 +936,7 @@ public:
   Value checkmate_value(int ply = 0) const;
   Value extinction_value(int ply = 0) const;
   Value extinction_value(Color c, int ply = 0) const;
+  Value extinction_simul_value() const;
   bool extinction_claim() const;
   PieceSet extinction_piece_types() const;
   PieceSet extinction_piece_types(Color c) const;
@@ -1238,6 +1265,8 @@ private:
   Square auto_move_piece_square(Color us) const;
   Move forced_auto_move_for(Color us) const;
   bool sole_pseudo_royal_mated() const;
+  void revalidate_ep_squares(Key& k, Color stm, Square to, Piece pc);
+  bool extinction_met(Color c, Color claimSide, Bitboard removed = Bitboard(0)) const;
   bool lion_capture_legal(Move m, const detail::TwoLegPath& twoLegInfo, bool isCapture) const;
   Bitboard attackers_to_base(Square s, Bitboard occupied, Color c, Bitboard janggiCannons) const;
   Bitboard attackers_to_base(Square s, Bitboard occupied, Color c, Bitboard janggiCannons,
@@ -1280,6 +1309,8 @@ private:
           st->pieceStateKey ^= piece_state_key(s);
   }
   void apply_gravity(Key& k);
+  Bitboard crush_ring_mask(int depth) const;
+  bool apply_crush(Key& k);
   template<bool Do>
   void do_castling(Color us, Square from, Square& to, Square& rfrom, Square& rto);
   static Bitboard dynamic_slider_bb(const std::map<Direction,int>& directions,
@@ -1794,6 +1825,50 @@ inline int Position::remove_connect_n() const {
 inline bool Position::remove_connect_n_by_type() const {
   assert(var != nullptr);
   return var->removeConnectNByType;
+}
+
+inline int Position::crush_turns() const {
+  assert(var != nullptr);
+  return var->crushTurns;
+}
+
+inline int Position::crush_limit() const {
+  assert(var != nullptr);
+  return var->crushLimit;
+}
+
+inline bool Position::crush_enabled() const {
+  return crush_turns() > 0;
+}
+
+inline bool Position::crush_active_at(int ply, int crushTurns, int crushLimit) {
+  return crushTurns > 0
+      && (crushLimit <= 0 || ply / (2 * crushTurns) < crushLimit);
+}
+
+inline bool Position::crush_active() const {
+  return crush_active_at(gamePly, crush_turns(), crush_limit());
+}
+
+inline bool Position::crush_due_at(int ply) const {
+  const int turns = crush_turns();
+  if (turns <= 0 || ply <= 0)
+      return false;
+  const int period = 2 * turns;
+  if (ply % period != 0)
+      return false;
+  const int limit = crush_limit();
+  // <= lets the final allowed collapse fire at ply == period * limit, while
+  // crush_active_at() uses < so phase-key mixing stops at that same ply.
+  return limit <= 0 || ply / period <= limit;
+}
+
+inline bool Position::crush_due_now() const {
+  return crush_due_at(gamePly);
+}
+
+inline bool Position::crush_due_next() const {
+  return crush_due_at(gamePly + 1);
 }
 
 inline PieceSet Position::mutually_immune_types() const {
@@ -3386,6 +3461,11 @@ inline Value Position::extinction_value(int ply) const {
 inline Value Position::extinction_value(Color c, int ply) const {
   assert(var != nullptr);
   return convert_mate_value(var->extinctionValue.get(c), ply);
+}
+
+inline Value Position::extinction_simul_value() const {
+  assert(var != nullptr);
+  return var->extinctionSimulValue;
 }
 
 inline bool Position::extinction_claim() const {

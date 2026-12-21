@@ -219,6 +219,11 @@ struct Variant {
   bool petrifyBlastPieces = false;
   int removeConnectN = 0;
   bool removeConnectNByType = false;
+  // Number of full turns (each player makes this many moves) between
+  // perimeter collapses. Zero disables crushing.
+  int crushTurns = 0;
+  // Maximum number of perimeter collapses per game. Zero means unlimited.
+  int crushLimit = 0;
   bool surroundCaptureOpposite = false;
   int surroundCaptureCount = 1;
   bool surroundCaptureIntervene = false;
@@ -528,6 +533,7 @@ struct Variant {
   bool shatarMateRule = false;
   bool bikjangRule = false;
   ColorSetting<Value> extinctionValue = ColorSetting<Value>(VALUE_NONE);
+  Value extinctionSimulValue = VALUE_NONE;
   bool extinctionClaim = false;
   // Deprecated legacy switch kept for compatibility with existing configs.
   bool extinctionPseudoRoyal = false;
