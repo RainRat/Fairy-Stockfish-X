@@ -11780,19 +11780,25 @@ Value Position::blast_see(Move m) const {
       result += bc == us ? -CapturePieceValue[MG][bpc] : CapturePieceValue[MG][bpc];
   }
 
+  // When extinctionSimulValue is set on a direct blast, the loop above skips
+  // extinction detection; hand/promotion/drop blasts omit extinction SEE here
+  // rather than mis-scoring converted/transferred pieces (safe because
+  // see_pruning_unreliable() is unconditionally true for extinctionSimulValue).
   if (var->extinctionSimulValue != VALUE_NONE && directBlast && !captures_to_hand()
       && !blast_promotion() && !is_drop_move(m))
   {
-      Bitboard removed = blastCopy & ~square_bb(from);
-      if (capture(m))
-      {
-          Square capSq = capture_square(m);
-          if (is_ok(capSq) && piece_on(capSq) != NO_PIECE)
-              removed |= square_bb(capSq);
-      }
-      const bool moverAtBlastCenter = !rifle_capture(m)
-          && (blast_on_capture_mover_center() || !capture(m) || capture_square(m) == to);
-      if (blast_center() && moverAtBlastCenter && !(blast_immune_types() & type_of(mover)))
+      const bool rifleShot = rifle_capture(m) && capture(m) && type_of(m) != CASTLING;
+      const Square effectiveTo = rifleShot ? from : to;
+      const Square capSq = capture(m) ? capture_square(m) : SQ_NONE;
+      const Square blastCenterSq = capture(m)
+          ? (blast_on_capture_mover_center() ? effectiveTo : capSq)
+          : to;
+      Bitboard removed = blastCopy;
+      if (!rifleShot)
+          removed &= ~square_bb(from);
+      if (is_ok(capSq) && piece_on(capSq) != NO_PIECE)
+          removed |= square_bb(capSq);
+      if (blast_center() && effectiveTo == blastCenterSq && !(blast_immune_types() & type_of(mover)))
           removed |= square_bb(from);
 
       extinctsUs = extinction_met(us, ~us, removed);

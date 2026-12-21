@@ -1850,6 +1850,8 @@ inline bool Position::crush_due_at(int ply) const {
   if (ply % period != 0)
       return false;
   const int limit = crush_limit();
+  // <= lets the final allowed collapse fire at ply == period * limit, while
+  // crush_active_at() uses < so phase-key mixing stops at that same ply.
   return limit <= 0 || ply / period <= limit;
 }
 

@@ -315,6 +315,29 @@ extinctionValue = loss
 extinctionPieceTypes = k r
 extinctionSimulValue = win
 
+[test-blast-rifle-mover-simul:chess]
+king = -
+commoner = k
+castling = false
+rifleCapture = true
+blastOnCapture = true
+blastOnCaptureMoverCenter = true
+blastCenter = true
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
+[test-blast-rifle-adj-simul:chess]
+king = -
+commoner = k
+castling = false
+rifleCapture = true
+blastOnCapture = true
+blastCenter = true
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
 [test-surround-ep:chess]
 surroundCaptureOpposite = true
 
@@ -1694,6 +1717,19 @@ static void test_crush_review_regressions() {
         pos.do_move(promoteBlast, next);
         assert(pos.fen() == "8/8/8/4r3/8/2R5/8/8 b - - 0 1");
         assert(!pos.is_immediate_game_end(res));
+
+        // Rifle captures keep the shooter on `from`; blast_see() must still
+        // count `from` when removed as blast center or adjacent blast victim.
+        const Move rifleBlast = make<NORMAL>(SQ_E4, SQ_E5);
+        for (const char* varName : {"test-blast-rifle-mover-simul", "test-blast-rifle-adj-simul"})
+        {
+            pos.set(variants.get(varName), "8/8/8/4k3/4K3/8/8/8 w - - 0 1", false, &root, nullptr);
+            assert(pos.see_pruning_unreliable(rifleBlast, false));
+            assert(pos.see_ge(rifleBlast, VALUE_ZERO));
+            assert(!pos.see_ge(rifleBlast, Value(1)));
+            pos.do_move(rifleBlast, next);
+            assert(pos.is_immediate_game_end(res) && res == VALUE_DRAW);
+        }
     }
 
     // Any post-move effect that removes the only en passant attacker (here a

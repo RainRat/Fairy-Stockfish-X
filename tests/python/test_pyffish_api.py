@@ -348,8 +348,10 @@ class TestBindings(unittest.TestCase):
             "pocketSize = 6\n"
             "startFen = 8/8/4k3/8/4K3/4P3/8/4Q3[Q] w - - 0 1\n"
         )
-        root = "8/8/4k3/4R3/8/4K3/8/8[] w - - 0 1"
-        expected = "8/8/4R3/8/8/4K3/8/8[K] b - - 0 1"
+        # Start at gamePly=1 (b - - 0 1) with crushTurns=1 so ply 2 is a collapse ply.
+        root = "8/8/4K3/4r3/8/4k3/8/8[] b - - 0 1"
+        expected = "8/8/4r3/8/8/4k3/8/8[k] w - - 0 2"
+        self.assertIn("*", sf.get_fen("api-crush-transfer", root, ["e5d5"]))
         self.assertEqual(sf.get_fen("api-crush-transfer", root, ["e5e6"]), expected)
         self.assertEqual(sf.validate_fen(expected, "api-crush-transfer", False), sf.FEN_OK)
         self.assertEqual(sf.game_result("api-crush-transfer", root, ["e5e6"]), -sf.VALUE_MATE)

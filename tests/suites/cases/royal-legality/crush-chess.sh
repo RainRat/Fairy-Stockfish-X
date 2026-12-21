@@ -434,7 +434,7 @@ go depth 4
 UCI
 )
 assert_contains_literal "$out" "Fen: ********/*6*/*6*/*3k2*/*3K2*/*6*/*P5*/******** w - - 2 3"
-assert_contains_literal "$out" "bestmove "
+printf '%s\n' "$out" | grep -Eq '^bestmove [a-h][1-8][a-h][1-8]' || { echo "expected concrete bestmove"; exit 1; }
 assert_not_contains_literal "$out" "bestmove (none)"
 
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-limited-two <<'UCI'
@@ -549,14 +549,16 @@ assert_not_contains_literal "$out" "score mate -1"
 
 # A flag square on the collapsed outer ring becomes walled and unreachable.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-flag-rim <<'UCI'
-position fen 8/6k1/8/8/8/8/1K6/8 w - - 0 1 moves b2c2 g7f7
+position fen 8/6k1/8/8/8/8/2K5/8 w - - 0 1 moves c2b2 g7f7
 d
 legal
 UCI
 )
-assert_contains_literal "$out" "Fen: ********/*4k1*/*6*/*6*/*6*/*6*/*1K4*/******** w - - 0 2"
-assert_not_contains_literal "$out" "c2b1"
+assert_contains_literal "$out" "Fen: ********/*4k1*/*6*/*6*/*6*/*6*/*K5*/******** w - - 0 2"
+assert_contains_literal "$out" "b2c2"
 assert_not_contains_literal "$out" "b2a1"
+assert_not_contains_literal "$out" "b2b1"
+assert_not_contains_literal "$out" "b2c1"
 
 # A second consecutive pass ends the game before a scheduled collapse.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-double-pass <<'UCI'
@@ -750,7 +752,7 @@ isready
 go depth 1
 UCI
 )
-assert_contains_literal "$out" "bestmove "
+printf '%s\n' "$out" | grep -Eq '^bestmove [a-h][1-8][a-h][1-8]' || { echo "expected concrete bestmove"; exit 1; }
 assert_not_contains_literal "$out" "bestmove (none)"
 
 # Drop variants keep their hand across collapses; drops cannot target walls.
