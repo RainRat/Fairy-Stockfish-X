@@ -11810,6 +11810,7 @@ Value Position::blast_see(Move m) const {
       && !var->hasPushing
       && !flip_enclosed_pieces()
       && var->gravity == NO_GRAVITY
+      && !var->laserGame
       && !crush_due_next();
   if (var->extinctionSimulValue != VALUE_NONE && directBlast && simpleDirectBlastCounts)
   {

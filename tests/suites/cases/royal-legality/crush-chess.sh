@@ -306,7 +306,7 @@ assert_contains_literal "$out" "Fen: ****/*2*/*1R*/**** w - - 0 2"
 assert_not_contains_literal "$out" "adjudication reason game_end"
 assert_contains_literal "$out" "bestmove c2b2"
 
-# Rectangular (9x8) boards collapse around their own outer perimeter.
+# Rectangular (8x9) boards collapse around their own outer perimeter.
 out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-9x8 <<'UCI'
 position startpos moves e4d4 e6d6
 d
