@@ -338,6 +338,19 @@ extinctionValue = loss
 extinctionPieceTypes = k
 extinctionSimulValue = draw
 
+[test-blast-center-rifle-simul:chess]
+king = -
+commoner = k
+castling = false
+rifleCapture = true
+blastOnCapture = true
+blastCenter = true
+blastOrthogonals = false
+blastDiagonals = false
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionSimulValue = draw
+
 [test-blast-capture-morph-simul:chess]
 king = -
 commoner = k
@@ -1773,6 +1786,16 @@ static void test_crush_review_regressions() {
             pos.do_move(rifleBlast, next);
             assert(pos.is_immediate_game_end(res) && res == VALUE_DRAW);
         }
+
+        // Center-only rifle capture (no orthogonal/diagonal blast) leaves the
+        // shooter alive on `from`, so blast_see() must score a win, not draw.
+        pos.set(variants.get("test-blast-center-rifle-simul"),
+                "8/8/8/4k3/4K3/8/8/8 w - - 0 1", false, &root, nullptr);
+        assert(pos.see_pruning_unreliable(rifleBlast, false));
+        assert(pos.blast_see(rifleBlast) >= VALUE_MATE_IN_MAX_PLY);
+        pos.do_move(rifleBlast, next);
+        assert(pos.piece_on(SQ_E4) == make_piece(WHITE, COMMONER));
+        assert(pos.is_immediate_game_end(res) && res == mated_in(0));
 
         // captureMorph turns the capturing rook into a queen before the blast,
         // so blast_see() must skip the pre-move count estimate instead of

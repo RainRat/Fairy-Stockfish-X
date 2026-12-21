@@ -11827,8 +11827,7 @@ Value Position::blast_see(Move m) const {
           removed |= square_bb(capSq);
       const bool moverBlasted = !(blast_immune_types() & type_of(mover))
           && (   (blast_center() && effectiveTo == blastCenterSq)
-              || (type_of(mover) != PAWN && (blast_pattern(blastCenterSq) & effectiveTo))
-              || (captureBlast && blast_center() && !blast_has_noncenter()));
+              || (type_of(mover) != PAWN && (blast_pattern(blastCenterSq) & effectiveTo)));
       if (is_self_destruct(m) || moverBlasted)
           removed |= square_bb(from);
 
