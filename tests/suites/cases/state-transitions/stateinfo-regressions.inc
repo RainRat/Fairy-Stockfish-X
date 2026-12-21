@@ -349,6 +349,38 @@ extinctionValue = loss
 extinctionPieceTypes = q
 extinctionSimulValue = draw
 
+[test-blast-pawn-promo-simul:chess]
+king = -
+commoner = k
+castling = false
+blastOnCapture = true
+blastCenter = false
+extinctionValue = loss
+extinctionPieceTypes = q
+extinctionSimulValue = draw
+
+[test-blast-selfdestruct-simul:chess]
+king = -
+commoner = k
+castling = false
+selfDestructTypes = q
+blastOnSelfDestruct = true
+blastCenter = false
+extinctionValue = loss
+extinctionPieceTypes = q
+extinctionSimulValue = draw
+
+[test-blast-surround-simul:chess]
+king = -
+commoner = k
+castling = false
+blastOnCapture = true
+blastCenter = true
+surroundCaptureOpposite = true
+extinctionValue = loss
+extinctionPieceTypes = p
+extinctionSimulValue = draw
+
 [test-surround-ep:chess]
 surroundCaptureOpposite = true
 
@@ -1753,6 +1785,39 @@ static void test_crush_review_regressions() {
         pos.do_move(morphBlast, next);
         assert(pos.fen() == "8/8/8/8/5Q2/8/8/8 b - - 0 1");
         assert(pos.is_immediate_game_end(res) && res == mated_in(0));
+
+        // Standard pawn promotion to queen survives a blastCenter=false blast,
+        // so blast_see() must skip the pre-move count estimate rather than
+        // predicting a simultaneous-extinction draw.
+        const Move promoBlast = make<PROMOTION>(SQ_E7, SQ_F8, QUEEN);
+        pos.set(variants.get("test-blast-pawn-promo-simul"),
+                "4Qq2/4P3/8/8/8/8/8/8 w - - 0 1", false, &root, nullptr);
+        assert(pos.see_pruning_unreliable(promoBlast, false));
+        assert(pos.blast_see(promoBlast) != VALUE_DRAW);
+        pos.do_move(promoBlast, next);
+        assert(pos.fen() == "5Q2/8/8/8/8/8/8/8 b - - 0 1");
+        assert(pos.is_immediate_game_end(res) && res == mated_in(0));
+
+        // Self-destruct removes the mover unconditionally even with
+        // blastCenter=false, so blast_see() must count it in simultaneous loss.
+        const Move sdBlast = make<SPECIAL>(SQ_E4, SQ_E4, QUEEN);
+        pos.set(variants.get("test-blast-selfdestruct-simul"),
+                "8/8/8/4q3/4Q3/8/8/8 w - - 0 1", false, &root, nullptr);
+        assert(pos.see_pruning_unreliable(sdBlast, false));
+        assert(pos.blast_see(sdBlast) == VALUE_DRAW);
+        pos.do_move(sdBlast, next);
+        assert(pos.is_immediate_game_end(res) && res == VALUE_DRAW);
+
+        // Custodial capture removes an adjacent pawn immune to non-center blast,
+        // so blast_see() must skip the pre-move count estimate rather than
+        // scoring a one-sided loss.
+        const Move surroundBlast = make<NORMAL>(SQ_C3, SQ_D4);
+        pos.set(variants.get("test-blast-surround-simul"),
+                "8/8/8/8/1Rpr4/2P5/8/8 w - - 0 1", false, &root, nullptr);
+        assert(pos.see_pruning_unreliable(surroundBlast, false));
+        assert(pos.blast_see(surroundBlast) > -VALUE_MATE_IN_MAX_PLY);
+        pos.do_move(surroundBlast, next);
+        assert(pos.is_immediate_game_end(res) && res == VALUE_DRAW);
     }
 
     // Any post-move effect that removes the only en passant attacker (here a

@@ -11761,7 +11761,10 @@ Value Position::blast_see(Move m) const {
 
   // Sum up blast piece values
   const Bitboard blastCopy = blast;
-  const bool directBlast = capture(m) || blast_on_move() || (blast_on_self_destruct() && is_self_destruct(m));
+  const bool captureBlast = capture(m) && blast_on_capture(m);
+  const bool directBlast = captureBlast
+                        || (!capture(m) && !is_self_destruct(m) && blast_on_move())
+                        || (blast_on_self_destruct() && is_self_destruct(m));
   bool extinctsUs = false;
   bool extinctsThem = false;
   while (blast)
@@ -11781,39 +11784,51 @@ Value Position::blast_see(Move m) const {
   }
 
   // When extinctionSimulValue is set on a direct blast, the loop above skips
-  // extinction detection; also skip the pre-move count estimate here when the
-  // move can morph, promote, demote, clone, gate, stack/unstack, recolor,
-  // transfer, or trigger non-blast removals of pieces (safe because
-  // see_pruning_unreliable() is unconditionally true for extinctionSimulValue).
-  const bool simpleDirectBlastCounts = !captures_to_hand()
-      && !blast_promotion()
-      && !is_drop_move(m)
-      && !capture_morph()
-      && var->moveMorphPieceType[type_of(mover)] == NO_PIECE_TYPE
-      && type_of(m) != PIECE_PROMOTION
-      && !capture_demotion()
+  // extinction detection; only run the pre-move count estimate for plain
+  // NORMAL/self-destruct blasts without other piece-mutating or extra-removal
+  // rules (safe because see_pruning_unreliable() is always true here).
+  const bool simpleDirectBlastCounts = (type_of(m) == NORMAL || is_self_destruct(m))
       && !is_gating(m)
       && !is_clone_move(m)
-      && !is_stack_move(m)
-      && !is_unstack_move(m)
+      && !is_jump_capture(m)
+      && !in_opening_self_removal_phase()
+      && !captures_to_hand()
+      && !blast_promotion()
+      && !capture_morph()
+      && !var->hasMoveMorph
+      && !capture_demotion()
       && var->changingColorTrigger == ColorChangeTrigger::NEVER
       && !(death_on_capture_types() & piece_set(type_of(mover)))
       && !(var->petrifyOnCaptureTypes & piece_set(type_of(mover)))
-      && !var->blastPassiveTypes;
+      && !var->blastPassiveTypes
+      && !surround_capture_opposite()
+      && !surround_capture_intervene()
+      && !surround_capture_edge()
+      && remove_connect_n() == 0
+      && !var->trapRegion
+      && !(var->surroundClaimPiece != NO_PIECE_TYPE && var->surroundClaimRegion)
+      && !var->hasPushing
+      && !flip_enclosed_pieces()
+      && var->gravity == NO_GRAVITY
+      && !crush_due_next();
   if (var->extinctionSimulValue != VALUE_NONE && directBlast && simpleDirectBlastCounts)
   {
-      const bool rifleShot = rifle_capture(m) && capture(m) && type_of(m) != CASTLING;
+      const bool rifleShot = rifle_capture(m) && capture(m);
       const Square effectiveTo = rifleShot ? from : to;
       const Square capSq = capture(m) ? capture_square(m) : SQ_NONE;
-      const Square blastCenterSq = capture(m)
+      const Square blastCenterSq = captureBlast
           ? (blast_on_capture_mover_center() ? effectiveTo : capSq)
-          : to;
+          : effectiveTo;
       Bitboard removed = blastCopy;
       if (!rifleShot)
           removed &= ~square_bb(from);
       if (is_ok(capSq) && piece_on(capSq) != NO_PIECE)
           removed |= square_bb(capSq);
-      if (blast_center() && effectiveTo == blastCenterSq && !(blast_immune_types() & type_of(mover)))
+      const bool moverBlasted = !(blast_immune_types() & type_of(mover))
+          && (   (blast_center() && effectiveTo == blastCenterSq)
+              || (type_of(mover) != PAWN && (blast_pattern(blastCenterSq) & effectiveTo))
+              || (captureBlast && blast_center() && !blast_has_noncenter()));
+      if (is_self_destruct(m) || moverBlasted)
           removed |= square_bb(from);
 
       extinctsUs = extinction_met(us, ~us, removed);
