@@ -3471,6 +3471,14 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
         }
     }
 
+    if (   DoCheck
+        && v->extinctionSimulValue != VALUE_NONE
+        && v->extinctionValue.get(WHITE) == VALUE_NONE
+        && v->extinctionValue.get(BLACK) == VALUE_NONE)
+    {
+        std::cerr << "extinctionSimulValue has no effect without extinctionValue." << std::endl;
+    }
+
     if (v->crushLimit > 0 && v->crushTurns == 0)
     {
         if (DoCheck)
@@ -3507,6 +3515,12 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
         {
             if (DoCheck)
                 std::cerr << "crushTurns is incompatible with multimove rules." << std::endl;
+            valid = false;
+        }
+        if (v->autoMoveTypes || v->autoMoveN > 0)
+        {
+            if (DoCheck)
+                std::cerr << "crushTurns is incompatible with autoMoveTarget." << std::endl;
             valid = false;
         }
         if (v->commitGates)

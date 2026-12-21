@@ -8611,7 +8611,7 @@ bool Position::apply_crush(Key& k) {
       if (pc != NO_PIECE)
       {
           assert(st->crushedCount < MoveUndoInfo::MAX_CRUSH_PIECES);
-          st->crushedPieceSquares[st->crushedCount] = sq;
+          st->crushedPieceSquares[st->crushedCount] = uint16_t(sq);
           st->crushedPieceStates[st->crushedCount].set(pc, is_promoted(sq), unpromoted_piece_on(sq));
           st->crushedPieceOrientations[st->crushedCount] = uint8_t(orientation_on(sq));
           ++st->crushedCount;
@@ -11103,7 +11103,7 @@ void Position::undo_move(Move m) {
   {
       for (int i = 0; i < st->crushedCount; ++i)
       {
-          Square sq = st->crushedPieceSquares[i];
+          Square sq = Square(st->crushedPieceSquares[i]);
           assert(piece_on(sq) == NO_PIECE);
           const PackedReversiblePiece& saved = st->crushedPieceStates[i];
           put_piece(saved.piece(), sq, saved.promoted(), saved.unpromoted());
@@ -12388,6 +12388,11 @@ bool Position::extinction_met(Color c, Color claimSide, Bitboard removed) const 
           continue;
       }
       sawEligibleType = true;
+      // Hand pieces still count (crazyhouse-style): captured pieces
+      // convert to the captor's color, so the victim's count still
+      // drops on every loss. Prisoners keep the victim's color, so
+      // counting them would let the captor hoard victims forever and
+      // make extinction unreachable: prison counts as gone.
       const int remC = count_with_hand(c, pt)
                      - (removed ? popcount(removed & (pt == ALL_PIECES ? pieces(c) : pieces(c, pt))) : 0);
       const int remOpp = count_with_hand(~c, pt)

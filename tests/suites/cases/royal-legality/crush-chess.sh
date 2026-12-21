@@ -1041,6 +1041,25 @@ crushTurns = 1
 extinctionValue = loss
 extinctionPieceTypes = k
 progressiveMultimove = true
+
+[crush-automove:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+customPiece1 = s:K
+pieceToCharTable = -
+autoMoveTarget = s:k
+autoMoveN = 3
+extinctionValue = loss
+extinctionPieceTypes = k
+startFen = 4k2s/8/8/8/8/8/8/S3K3 w - - 0 1
+
+[crush-simul-no-ext:chess]
+king = -
+commoner = k
+castling = false
+extinctionSimulValue = draw
 INI
 check_out=$("${ENGINE}" check "${bad_ini}" 2>&1 || true)
 assert_contains_literal "$check_out" "crushTurns is incompatible with (pseudo/anti-)royal pieces."
@@ -1067,6 +1086,10 @@ assert_contains_literal "$check_out" "crushTurns is incompatible with surroundCl
 assert_contains_literal "$check_out" "crushTurns is incompatible with forcedJumpContinuation."
 assert_contains_literal "$check_out" "crushTurns is incompatible with multimove rules."
 assert_contains_literal "$check_out" "Variant 'crush-progressive' has invalid configuration. Skipping."
+assert_contains_literal "$check_out" "crushTurns is incompatible with autoMoveTarget."
+assert_contains_literal "$check_out" "Variant 'crush-automove' has invalid configuration. Skipping."
+assert_contains_literal "$check_out" "extinctionSimulValue has no effect without extinctionValue."
+assert_not_contains_literal "$check_out" "Variant 'crush-simul-no-ext' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushTurns is incompatible with commitGates."
 assert_contains_literal "$check_out" "Variant 'crush-conflicts' has invalid configuration. Skipping."
 assert_contains_literal "$check_out" "crushTurns is incompatible with potions."

@@ -395,15 +395,17 @@ struct StateInfoDerived {
 };
 
 struct MoveUndoInfo {
-  // Largest collapsible ring perimeter is 2 * (FILE_NB + RANK_NB) - 4.
+  // Largest collapsible ring perimeter is 2 * (FILE_NB + RANK_NB) - 4 (+4 slack).
   static constexpr int MAX_CRUSH_PIECES = 2 * (FILE_NB + RANK_NB);
+  static_assert(SQUARE_NB <= UINT16_MAX,
+                "crushedPieceSquares requires SQUARE_NB to fit in uint16_t");
   Bitboard   bycatchSquares = Bitboard(0);
   Bitboard   trapRemoved = Bitboard(0);
   Bitboard   libertySelfRemoved = Bitboard(0);
   PackedReversiblePiece bycatchPieces[SQUARE_NB];
   // Pieces removed by crushTurns are restored before all other move effects
   // on undo, so they use dedicated LIFO storage rather than bycatchPieces.
-  Square     crushedPieceSquares[MAX_CRUSH_PIECES] = {};
+  uint16_t   crushedPieceSquares[MAX_CRUSH_PIECES] = {};
   PackedReversiblePiece crushedPieceStates[MAX_CRUSH_PIECES];
   uint8_t    crushedPieceOrientations[MAX_CRUSH_PIECES] = {};
   int        crushedCount = 0;

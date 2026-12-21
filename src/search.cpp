@@ -1022,7 +1022,7 @@ namespace {
     // Step 6. Static evaluation of the position
     if (ss->inCheck || forcedAutoTurn || crushPending)
     {
-        // Skip early pruning when in check
+        // Skip early pruning when in check, on a forced auto-move, or before a crush collapse
         ss->staticEval = eval = VALUE_NONE;
         improving = false;
         goto moves_loop;
