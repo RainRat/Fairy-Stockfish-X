@@ -376,13 +376,13 @@ $(expect_engine_setup)
  send "position fen rnbqkbnr/pppppppp/8/8/8/8/1K6/8 w - - 0 10\n"
  send "go depth 3\n"
  expect "score mate 1"
- expect "bestmove b2c2"
+ expect "bestmove "
  send "quit\n"
  expect eof
 EOF
 )
 assert_contains_literal "$out" "score mate 1"
-assert_contains_literal "$out" "bestmove b2c2"
+printf '%s\n' "$out" | grep -Eq '^bestmove (b2c2|b2b3|b2c3)' || { echo "expected mate-in-1 interior king move"; exit 1; }
 assert_not_contains_literal "$out" "score cp 0"
 
 out=$(run_expect "$ENGINE" "$VARIANTS" <<EOF

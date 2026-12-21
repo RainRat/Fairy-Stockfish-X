@@ -528,6 +528,28 @@ customPiece1 = a:mRc^R
 captureMorph = true
 extinctionValue = loss
 extinctionPieceTypes = k
+
+[test-crush-orient:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+orientedPieceTypes = r
+extinctionValue = loss
+extinctionPieceTypes = k
+
+[test-crush-decline:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+promotionRegionWhite = *7 *8
+promotionPieceTypes = q
+promotedPieceType = p:q
+mandatoryPawnPromotion = false
+promotionDeclineRule = true
+extinctionValue = loss
+extinctionPieceTypes = k
 )ini");
     variants.parse_istream<false>(ss);
 }
@@ -1959,6 +1981,9 @@ static void test_crush_review_regressions() {
             const Bitboard gatesW1 = pos.state()->gatesBB[WHITE];
             const Bitboard gatesB1 = pos.state()->gatesBB[BLACK];
             const Key psKey1 = pos.state()->pieceStateKey;
+            const Bitboard deferred1 = pos.state()->promotionDeferred;
+            const Bitboard orient0_1 = pos.state()->orientationBB[0];
+            const Bitboard orient1_1 = pos.state()->orientationBB[1];
 
             const Move m2 = parse_uci(pos, uci2);
             assert(m2 != MOVE_NONE && pos.legal(m2));
@@ -1971,6 +1996,9 @@ static void test_crush_review_regressions() {
             assert(reload.wall_squares() == pos.wall_squares());
             assert(reload.hole_squares() == pos.hole_squares());
             assert(reload.dead_squares() == pos.dead_squares());
+            assert(reload.state()->promotionDeferred == pos.state()->promotionDeferred);
+            assert(reload.state()->orientationBB[0] == pos.state()->orientationBB[0]);
+            assert(reload.state()->orientationBB[1] == pos.state()->orientationBB[1]);
 
             pos.undo_move(m2);
             assert(pos.fen() == fen1);
@@ -1981,6 +2009,9 @@ static void test_crush_review_regressions() {
             assert(pos.state()->gatesBB[WHITE] == gatesW1);
             assert(pos.state()->gatesBB[BLACK] == gatesB1);
             assert(pos.state()->pieceStateKey == psKey1);
+            assert(pos.state()->promotionDeferred == deferred1);
+            assert(pos.state()->orientationBB[0] == orient0_1);
+            assert(pos.state()->orientationBB[1] == orient1_1);
         };
 
         check_crush_roundtrip("test-crush-push", "8/8/4k3/8/2Pr4/8/4K3/8 w - - 0 1", "e2e3", "d4b4");
@@ -1992,6 +2023,8 @@ static void test_crush_review_regressions() {
                               "b1c3h", "b8c6e");
         check_crush_roundtrip("test-crush-hole", "8/8/4k3/8/4K3/8/r7/8 w - - 0 1", "e4d4", "a2b2");
         check_crush_roundtrip("test-crush-hole", "8/8/4k3/8/4K3/7^/r6_/8 w - - 0 1", "e4d4", "a2b2");
+        check_crush_roundtrip("test-crush-orient", "r7/8/4k3/8/4K3/8/8/8 w - - 0 1", "e4d4", "e6d6");
+        check_crush_roundtrip("test-crush-decline", "8/4k3/P7/8/4K3/8/8/8 w - - 0 1", "a6a7", "e7d7");
     }
 
     // Verify extinctionSimulValue interacts cleanly with extinctionClaim and capturesToHand.

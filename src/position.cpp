@@ -11841,7 +11841,9 @@ Value Position::blast_see(Move m) const {
   if (!capture(m) && !(blast_on_move() || (blast_on_self_destruct() && is_self_destruct(m))))
   {
       // For quiet moves, the opponent can decide whether to capture or not
-      // so they can pick the better of the two
+      // so they can pick the better of the two. When the opponent plays the
+      // blasting capture, extinctionSimulValue is from their perspective, so
+      // negate it back to ours and cap at zero.
       if (extinctsThem && extinctsUs)
           return var->extinctionSimulValue != VALUE_NONE
                ? std::min(-var->extinctionSimulValue, VALUE_ZERO)
