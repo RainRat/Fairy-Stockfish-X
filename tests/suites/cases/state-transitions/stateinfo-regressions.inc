@@ -498,6 +498,36 @@ blastOnCapture = true
 pieceDrops = true
 captureType = hand
 pocketSize = 6
+
+[test-crush-clone:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+cloneMoveTypes = r
+extinctionValue = loss
+extinctionPieceTypesBlack = r
+extinctionPieceTypesWhite = k
+
+[test-crush-rifle-morph:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+rifleCapture = true
+captureMorph = true
+extinctionValue = loss
+extinctionPieceTypes = k
+
+[test-crush-piece-rifle-morph:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+customPiece1 = a:mRc^R
+captureMorph = true
+extinctionValue = loss
+extinctionPieceTypes = k
 )ini");
     variants.parse_istream<false>(ss);
 }
@@ -1981,6 +2011,83 @@ static void test_crush_review_regressions() {
         // Captured Black commoner converts to White's hand [KKP]; only Black is extinct -> White wins.
         assert(pos.fen() == "8/8/8/8/8/8/8/8[KKP] b - - 0 1");
         assert(pos.is_immediate_game_end(res) && res == mated_in(0));
+    }
+
+    // Undoing a clone or morphed rifle shot whose origin was removed by a
+    // collapse must restore exact piece types, counts, bitboards, and sibling
+    // move generation (st->wasCloneMove / st->wasRifleShot).
+    {
+        Position pos;
+        StateInfo root{}, s1{}, s2{};
+        Value res = VALUE_NONE;
+
+        pos.set(variants.get("test-crush-clone"), "r7/8/8/8/4K3/8/8/8 b - - 0 1", false, &root, nullptr);
+        const Bitboard wOcc0 = pos.pieces(WHITE);
+        const Bitboard bOcc0 = pos.pieces(BLACK);
+        const Bitboard rOcc0 = pos.pieces(ROOK);
+        const Bitboard allOcc0 = pos.pieces();
+        const Move mClone1 = parse_uci(pos, "a8a1c");
+        const Move mClone2 = parse_uci(pos, "a8a2c");
+        assert(mClone1 != MOVE_NONE && pos.legal(mClone1));
+        assert(mClone2 != MOVE_NONE && pos.legal(mClone2));
+        pos.do_move(mClone1, s1);
+        assert(pos.pos_is_ok());
+        assert(pos.is_immediate_game_end(res) && res == mate_in(0));
+        pos.undo_move(mClone1);
+        assert(pos.pos_is_ok());
+        assert(pos.piece_on(SQ_A8) == B_ROOK && pos.piece_on(SQ_A1) == NO_PIECE);
+        assert(pos.count<ROOK>(BLACK) == 1 && pos.count<ALL_PIECES>(BLACK) == 1);
+        assert(pos.pieces(WHITE) == wOcc0 && pos.pieces(BLACK) == bOcc0);
+        assert(pos.pieces(ROOK) == rOcc0 && pos.pieces() == allOcc0);
+        // Next sibling must also see Black extinct with zero White replies.
+        pos.do_move(mClone2, s2);
+        assert(pos.pos_is_ok());
+        assert(pos.count<ROOK>(BLACK) == 0);
+        assert(pos.is_immediate_game_end(res) && res == mate_in(0));
+        assert(MoveList<LEGAL>(pos).size() == 0);
+        pos.undo_move(mClone2);
+        assert(pos.pos_is_ok());
+
+        auto check_rifle_morph_undo = [&](const char* varName, const std::string& fen, Piece expectedShooter) {
+            const Variant* v = variants.get(varName);
+            assert(v != nullptr);
+            UCI::init_variant(v);
+            Position p, direct;
+            StateInfo r0{}, st1{}, st2{}, d0{}, ds1{};
+            p.set(v, fen, false, &r0, nullptr);
+            direct.set(v, fen, false, &d0, nullptr);
+            const PieceType shooterPt = type_of(expectedShooter);
+            const Bitboard w0 = p.pieces(WHITE);
+            const Bitboard b0 = p.pieces(BLACK);
+            const Bitboard s0 = p.pieces(shooterPt);
+            const Bitboard n0 = p.pieces(KNIGHT);
+            const Bitboard a0 = p.pieces();
+            const Move shot = parse_uci(p, "a4a2");
+            const Move sib = parse_uci(p, "a4b4");
+            assert(shot != MOVE_NONE && p.legal(shot));
+            assert(sib != MOVE_NONE && p.legal(sib));
+
+            p.do_move(shot, st1);
+            assert(p.pos_is_ok());
+            assert(p.piece_on(SQ_A4) == NO_PIECE && p.piece_on(SQ_A2) == NO_PIECE);
+            p.undo_move(shot);
+            assert(p.pos_is_ok());
+            assert(p.piece_on(SQ_A4) == expectedShooter && p.piece_on(SQ_A2) == W_KNIGHT);
+            assert(p.count(BLACK, shooterPt) == 1 && p.count<KNIGHT>(BLACK) == 0);
+            assert(p.pieces(WHITE) == w0 && p.pieces(BLACK) == b0);
+            assert(p.pieces(shooterPt) == s0 && p.pieces(KNIGHT) == n0 && p.pieces() == a0);
+
+            p.do_move(sib, st2);
+            direct.do_move(sib, ds1);
+            assert(p.pos_is_ok());
+            assert(p.fen() == direct.fen() && p.key() == direct.key());
+            assert(MoveList<LEGAL>(p).size() == MoveList<LEGAL>(direct).size());
+            p.undo_move(sib);
+            assert(p.pos_is_ok());
+        };
+
+        check_rifle_morph_undo("test-crush-rifle-morph", "8/8/5k2/8/r7/4K3/N7/8 b - - 0 1", B_ROOK);
+        check_rifle_morph_undo("test-crush-piece-rifle-morph", "8/8/5k2/8/a7/4K3/N7/8 b - - 0 1", make_piece(BLACK, CUSTOM_PIECES));
     }
 }
 

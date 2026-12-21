@@ -9003,6 +9003,8 @@ void Position::do_move(Move m, StateInfo& newSt, bool countNode) {
       st->extraCaptured.set(piece_on(to), is_promoted(to), unpromoted_piece_on(to), to);
   st->push.didPush = pushMove;
   st->didPull = pullMove;
+  st->wasRifleShot = rifleShot;
+  st->wasCloneMove = cloneMove;
   st->push.stepwise = stepwisePush;
   st->push.tailSquare = pushMove ? pushInfo.tail : SQ_NONE;
   st->push.stepF = pushMove ? pushInfo.stepF : 0;
@@ -11060,8 +11062,8 @@ void Position::undo_move(Move m) {
   Color us = sideToMove;
   Square from = from_sq(m);
   Square to = to_sq(m);
-  bool rifleShot = rifle_capture(m) && st->captured.piece.piece != NO_PIECE && type_of(m) != CASTLING;
-  bool cloneMove = is_clone_move(m);
+  bool rifleShot = st->wasRifleShot;
+  bool cloneMove = st->wasCloneMove;
   bool pullMove = is_pull_move(m);
   bool swapMove = is_swap_move(m);
   bool stackMove = is_stack_move(m);
@@ -13980,8 +13982,11 @@ bool Position::pos_is_ok() const {
       || pieceCount[make_piece(BLACK, PAWN)] > SQUARE_NB)
       assert(0 && "pos_is_ok: Pawns");
 
+  const Bitboard nonPieceOccupied = st->wallSquares | st->deadSquares;
   if (   (pieces(WHITE) & pieces(BLACK))
-      || (pieces(WHITE) | pieces(BLACK)) != pieces()
+      || ((pieces(WHITE) | pieces(BLACK)) & nonPieceOccupied)
+      || (pieces(WHITE) | pieces(BLACK) | nonPieceOccupied) != pieces()
+      || (st->wallSquares & st->deadSquares)
       || popcount(pieces(WHITE)) > SQUARE_NB
       || popcount(pieces(BLACK)) > SQUARE_NB)
       assert(0 && "pos_is_ok: Bitboards");

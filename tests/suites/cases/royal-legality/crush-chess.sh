@@ -240,6 +240,26 @@ extinctionValue = loss
 extinctionPieceTypes = k
 extinctionSimulValue = draw
 pass = true
+
+[crush-clone:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+cloneMoveTypes = r
+extinctionValue = loss
+extinctionPieceTypesBlack = r
+extinctionPieceTypesWhite = k
+
+[crush-rifle-morph:chess]
+king = -
+commoner = k
+castling = false
+crushTurns = 1
+rifleCapture = true
+captureMorph = true
+extinctionValue = loss
+extinctionPieceTypes = k
 doublePassEndsGame = true
 INI
 
@@ -1053,5 +1073,24 @@ assert_contains_literal "$check_out" "crushTurns is incompatible with potions."
 assert_contains_literal "$check_out" "crushTurns is incompatible with petrifyOnCaptureTypes and petrifyBlastPieces."
 assert_contains_literal "$check_out" "crushTurns is incompatible with edgeInsertTypes."
 assert_contains_literal "$check_out" "crushTurns is incompatible with laserGame."
+
+# Undoing a clone or morphed rifle shot from a collapsing rim must keep perft
+# divide identical to playing each sibling directly.
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-clone <<'UCI'
+position fen r7/8/8/8/4K3/8/8/8 b - - 0 1
+go perft 2
+UCI
+)
+assert_contains_literal "$out" "a8a1c: 0"
+assert_contains_literal "$out" "a8a2c: 0"
+assert_contains_literal "$out" "Nodes searched: 0"
+
+out=$(run_uci "$ENGINE" "$FSX_TMP_INI" crush-rifle-morph <<'UCI'
+position fen 8/8/5k2/8/r7/4K3/N7/8 b - - 0 1
+go perft 3
+UCI
+)
+assert_contains_literal "$out" "a4b4: 138"
+assert_contains_literal "$out" "Nodes searched: 1586"
 
 echo "Crush Chess regression tests passed"

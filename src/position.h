@@ -431,6 +431,8 @@ struct MoveUndoInfo {
   bool       pass = false;
   bool       forcedJumpHasFollowup = false;
   bool       didPull = false;
+  bool       wasRifleShot = false;
+  bool       wasCloneMove = false;
   Piece      replacedPiece = NO_PIECE;
   Piece      replacedUnpromoted = NO_PIECE;
   bool       replacedPromoted = false;
@@ -477,6 +479,8 @@ struct MoveUndoInfo {
     pass = false;
     forcedJumpHasFollowup = false;
     didPull = false;
+    wasRifleShot = false;
+    wasCloneMove = false;
   }
 
 #ifndef NDEBUG
@@ -510,6 +514,8 @@ struct MoveUndoInfo {
         && !pass
         && !forcedJumpHasFollowup
         && !didPull
+        && !wasRifleShot
+        && !wasCloneMove
         && replacedPiece == NO_PIECE
         && replacedUnpromoted == NO_PIECE
         && !replacedPromoted
