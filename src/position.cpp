@@ -11781,11 +11781,26 @@ Value Position::blast_see(Move m) const {
   }
 
   // When extinctionSimulValue is set on a direct blast, the loop above skips
-  // extinction detection; hand/promotion/drop blasts omit extinction SEE here
-  // rather than mis-scoring converted/transferred pieces (safe because
+  // extinction detection; also skip the pre-move count estimate here when the
+  // move can morph, promote, demote, clone, gate, stack/unstack, recolor,
+  // transfer, or trigger non-blast removals of pieces (safe because
   // see_pruning_unreliable() is unconditionally true for extinctionSimulValue).
-  if (var->extinctionSimulValue != VALUE_NONE && directBlast && !captures_to_hand()
-      && !blast_promotion() && !is_drop_move(m))
+  const bool simpleDirectBlastCounts = !captures_to_hand()
+      && !blast_promotion()
+      && !is_drop_move(m)
+      && !capture_morph()
+      && var->moveMorphPieceType[type_of(mover)] == NO_PIECE_TYPE
+      && type_of(m) != PIECE_PROMOTION
+      && !capture_demotion()
+      && !is_gating(m)
+      && !is_clone_move(m)
+      && !is_stack_move(m)
+      && !is_unstack_move(m)
+      && var->changingColorTrigger == ColorChangeTrigger::NEVER
+      && !(death_on_capture_types() & piece_set(type_of(mover)))
+      && !(var->petrifyOnCaptureTypes & piece_set(type_of(mover)))
+      && !var->blastPassiveTypes;
+  if (var->extinctionSimulValue != VALUE_NONE && directBlast && simpleDirectBlastCounts)
   {
       const bool rifleShot = rifle_capture(m) && capture(m) && type_of(m) != CASTLING;
       const Square effectiveTo = rifleShot ? from : to;

@@ -338,6 +338,17 @@ extinctionValue = loss
 extinctionPieceTypes = k
 extinctionSimulValue = draw
 
+[test-blast-capture-morph-simul:chess]
+king = -
+commoner = k
+castling = false
+captureMorph = true
+blastOnCapture = true
+blastCenter = false
+extinctionValue = loss
+extinctionPieceTypes = q
+extinctionSimulValue = draw
+
 [test-surround-ep:chess]
 surroundCaptureOpposite = true
 
@@ -1730,6 +1741,18 @@ static void test_crush_review_regressions() {
             pos.do_move(rifleBlast, next);
             assert(pos.is_immediate_game_end(res) && res == VALUE_DRAW);
         }
+
+        // captureMorph turns the capturing rook into a queen before the blast,
+        // so blast_see() must skip the pre-move count estimate instead of
+        // predicting a simultaneous-extinction draw.
+        const Move morphBlast = make<NORMAL>(SQ_F1, SQ_F4);
+        pos.set(variants.get("test-blast-capture-morph-simul"),
+                "8/8/8/8/4Qq2/8/8/5R2 w - - 0 1", false, &root, nullptr);
+        assert(pos.see_pruning_unreliable(morphBlast, false));
+        assert(pos.blast_see(morphBlast) != VALUE_DRAW);
+        pos.do_move(morphBlast, next);
+        assert(pos.fen() == "8/8/8/8/5Q2/8/8/8 b - - 0 1");
+        assert(pos.is_immediate_game_end(res) && res == mated_in(0));
     }
 
     // Any post-move effect that removes the only en passant attacker (here a
