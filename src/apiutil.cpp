@@ -327,7 +327,7 @@ std::string variant_info_json(const std::string& name) {
     field(out, first, "pieceTypes", piece_set_json(v.pieceTypes));
     PieceSet royalPieceTypes = (v.pieceTypes & piece_set(KING))
                                 | v.pseudoRoyalTypes
-                                | (v.extinctionPseudoRoyal ? v.extinctionPieceTypes.global : NO_PIECE_SET);
+                                | (v.extinctionPseudoRoyal ? v.extinctionPieceTypes.global_value() : NO_PIECE_SET);
     if (is_custom(v.kingType) && (v.pieceTypes & piece_set(v.kingType)))
         royalPieceTypes |= KING;
     field(out, first, "royalPieceTypes", piece_set_json(royalPieceTypes));

@@ -90,10 +90,12 @@ enum class SeePruningPolicy : uint8_t {
 
 template <typename T>
 struct ColorSetting {
+private:
   T global;
   std::array<T, COLOR_NB> byColor;
   std::array<bool, COLOR_NB> byColorSet = {false, false};
 
+public:
   constexpr ColorSetting() : global(), byColor{} {}
   constexpr ColorSetting(const T& value) : global(value), byColor{value, value} {}
   constexpr ColorSetting(const T& white, const T& black) : global(white), byColor{white, black}, byColorSet{true, true} {}

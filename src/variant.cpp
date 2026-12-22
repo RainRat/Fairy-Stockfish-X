@@ -2850,18 +2850,13 @@ Variant* Variant::conclude() {
     // the same way as INI variants.
     if (nFoldValueAbsolute)
     {
-        if (!nFoldValue.byColorSet[WHITE])
-        {
-            nFoldValue.byColor[WHITE] = nFoldValue.byColorSet[BLACK]
-                                      ? -nFoldValue.byColor[BLACK]
-                                      : nFoldValue.global;
-            nFoldValue.byColorSet[WHITE] = true;
-        }
-        if (!nFoldValue.byColorSet[BLACK])
-        {
-            nFoldValue.byColor[BLACK] = -nFoldValue.byColor[WHITE];
-            nFoldValue.byColorSet[BLACK] = true;
-        }
+        if (!nFoldValue.has_override(WHITE))
+            nFoldValue.set_color(WHITE,
+                nFoldValue.has_override(BLACK)
+                    ? -nFoldValue.get(BLACK)
+                    : nFoldValue.global_value());
+        if (!nFoldValue.has_override(BLACK))
+            nFoldValue.set_color(BLACK, -nFoldValue.get(WHITE));
     }
 
     const bool alwaysUnreliableSee = pointsCounting

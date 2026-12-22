@@ -1385,7 +1385,7 @@ template <bool DoCheck>
 template <typename T>
 void VariantParser<DoCheck>::parse_color_setting(const std::string& key, ColorSetting<T>& target) {
     parse_color_triplet(config, key, [&](const std::string& option, Color color) {
-        T parsed = color == WHITE ? target.byColor[WHITE] : color == BLACK ? target.byColor[BLACK] : target.global;
+        T parsed = color == COLOR_NB ? target.global_value() : target.get(color);
         if (parse_attribute(option, parsed))
         {
             if constexpr (std::is_same_v<T, PieceTypeBitboardGroup>)
@@ -1402,7 +1402,7 @@ template <typename T>
 bool VariantParser<DoCheck>::parse_color_setting_piece(const std::string& key, ColorSetting<T>& target, const Variant* v) {
     bool ok = true;
     parse_color_triplet(config, key, [&](const std::string& option, Color color) {
-        T parsed = color == WHITE ? target.byColor[WHITE] : color == BLACK ? target.byColor[BLACK] : target.global;
+        T parsed = color == COLOR_NB ? target.global_value() : target.get(color);
         if (parse_attribute(option, parsed, v))
         {
             apply_color_setting(target, color, parsed);
@@ -1421,7 +1421,7 @@ template <bool DoCheck>
 bool VariantParser<DoCheck>::parse_color_setting_first_piece(const std::string& key, ColorSetting<PieceType>& target, const Variant* v) {
     bool ok = true;
     parse_color_triplet(config, key, [&](const std::string& option, Color color) {
-        PieceType parsed = color == WHITE ? target.byColor[WHITE] : color == BLACK ? target.byColor[BLACK] : target.global;
+        PieceType parsed = color == COLOR_NB ? target.global_value() : target.get(color);
         auto it = config.find(option);
         if (it == config.end())
             return;
@@ -2262,13 +2262,13 @@ bool VariantParser<DoCheck>::parse_official_options(Variant* v) {
         parse_color_setting(boolKey, legacy);
         if (config.find(boolKey) != config.end())
         {
-            applySide(WHITE, legacy.global);
-            applySide(BLACK, legacy.global);
+            applySide(WHITE, legacy.global_value());
+            applySide(BLACK, legacy.global_value());
         }
         if (config.find(boolKey + "White") != config.end())
-            applySide(WHITE, legacy.byColor[WHITE]);
+            applySide(WHITE, legacy.get(WHITE));
         if (config.find(boolKey + "Black") != config.end())
-            applySide(BLACK, legacy.byColor[BLACK]);
+            applySide(BLACK, legacy.get(BLACK));
     };
     // Legacy aliases fold first so explicit new keys win when both are present.
     fold_legacy_drop_bool("dropOppositeColoredBishop", BISHOP, v->dropOnOppositeColors);
@@ -3023,9 +3023,9 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
     // working around it at every use site. extinctionValue and
     // pseudoRoyalValue keep "none" as their documented "disabled" state.
     auto result_has_none = [](const ColorSetting<Value>& setting) {
-        return setting.global == VALUE_NONE
-            || setting.byColor[WHITE] == VALUE_NONE
-            || setting.byColor[BLACK] == VALUE_NONE;
+        return setting.global_value() == VALUE_NONE
+            || setting.get(WHITE) == VALUE_NONE
+            || setting.get(BLACK) == VALUE_NONE;
     };
     if (result_has_none(v->stalemateValue))
     {
