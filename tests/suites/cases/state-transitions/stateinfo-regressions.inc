@@ -217,47 +217,7 @@ twoStepMoves = l:*
 openingSelfRemoval = true
 castling = false
 
-[test-crush:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
-
-[test-crush-color:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
-changingColorTrigger = non-capture
-changingColorPieceTypes = r
-
-[test-crush-limit:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
-crushLimit = 1
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
-
-[test-crush-limit-two:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
-crushLimit = 2
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
-
-[test-crush-drops:chess]
+[test-crush-base:chess]
 king = -
 commoner = k
 castling = false
@@ -265,6 +225,22 @@ crushTurns = 1
 extinctionValue = loss
 extinctionPieceTypes = k
 extinctionSimulValue = draw
+
+[test-crush:test-crush-base]
+castling = true
+castlingKingPiece = k
+
+[test-crush-color:test-crush]
+changingColorTrigger = non-capture
+changingColorPieceTypes = r
+
+[test-crush-limit:test-crush]
+crushLimit = 1
+
+[test-crush-limit-two:test-crush]
+crushLimit = 2
+
+[test-crush-drops:test-crush-base]
 pieceDrops = true
 captureType = hand
 pocketSize = 6
@@ -397,66 +373,24 @@ extinctionSimulValue = draw
 [test-surround-ep:chess]
 surroundCaptureOpposite = true
 
-[test-crush-makruk:chess]
-king = -
-commoner = k
-castling = false
-crushTurns = 1
+[test-crush-makruk:test-crush-base]
 countingRule = makruk
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
 
-[test-crush-cambodian:chess]
-king = -
-commoner = k
-castling = false
-crushTurns = 1
+[test-crush-cambodian:test-crush-base]
 countingRule = cambodian
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
 
-[test-crush-asean:chess]
-king = -
-commoner = k
-castling = false
-crushTurns = 1
+[test-crush-asean:test-crush-base]
 countingRule = asean
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
 
-[test-crush-push:chess]
-king = -
-commoner = k
-castling = false
-crushTurns = 1
+[test-crush-push:test-crush-base]
 pushingStrength = r:1
 pushingRemoves = shove
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
 
-[test-crush-pull:chess]
-king = -
-commoner = k
-castling = false
-crushTurns = 1
+[test-crush-pull:test-crush-base]
 pullingStrength = r:1
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
 
-[test-crush-swap:chess]
-king = -
-commoner = k
-castling = false
-crushTurns = 1
+[test-crush-swap:test-crush-base]
 adjacentSwapMoveTypes = r
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
 
 [test-crush-gate:seirawan]
 king = -
@@ -467,25 +401,11 @@ extinctionValue = loss
 extinctionPieceTypes = k
 extinctionSimulValue = draw
 
-[test-crush-hole:chess]
-king = -
-commoner = k
-castling = false
-crushTurns = 1
+[test-crush-hole:test-crush-base]
 holeRule = past
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
 
-[test-ext-simul-claim:chess]
-king = -
-commoner = k
-castling = false
-crushTurns = 1
-extinctionValue = loss
-extinctionPieceTypes = k
+[test-ext-simul-claim:test-crush-base]
 extinctionClaim = true
-extinctionSimulValue = draw
 
 [test-ext-simul-hand:chess]
 king = -
@@ -499,57 +419,33 @@ pieceDrops = true
 captureType = hand
 pocketSize = 6
 
-[test-crush-clone:chess]
-king = -
-commoner = k
-castling = false
-crushTurns = 1
+[test-crush-clone:test-crush-base]
 cloneMoveTypes = r
-extinctionValue = loss
 extinctionPieceTypesBlack = r
 extinctionPieceTypesWhite = k
+extinctionSimulValue = none
 
-[test-crush-rifle-morph:chess]
-king = -
-commoner = k
-castling = false
-crushTurns = 1
+[test-crush-rifle-morph:test-crush-base]
 rifleCapture = true
 captureMorph = true
-extinctionValue = loss
-extinctionPieceTypes = k
+extinctionSimulValue = none
 
-[test-crush-piece-rifle-morph:chess]
-king = -
-commoner = k
-castling = false
-crushTurns = 1
+[test-crush-piece-rifle-morph:test-crush-base]
 customPiece1 = a:mRc^R
 captureMorph = true
-extinctionValue = loss
-extinctionPieceTypes = k
+extinctionSimulValue = none
 
-[test-crush-orient:chess]
-king = -
-commoner = k
-castling = false
-crushTurns = 1
+[test-crush-orient:test-crush-base]
 orientedPieceTypes = r
-extinctionValue = loss
-extinctionPieceTypes = k
+extinctionSimulValue = none
 
-[test-crush-decline:chess]
-king = -
-commoner = k
-castling = false
-crushTurns = 1
+[test-crush-decline:test-crush-base]
 promotionRegionWhite = *7 *8
 promotionPieceTypes = q
 promotedPieceType = p:q
 mandatoryPawnPromotion = false
 promotionDeclineRule = true
-extinctionValue = loss
-extinctionPieceTypes = k
+extinctionSimulValue = none
 )ini");
     variants.parse_istream<false>(ss);
 }

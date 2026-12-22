@@ -3490,92 +3490,43 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
         std::cerr << "extinctionSimulValue has no effect without extinctionValue." << std::endl;
     }
 
-    if (v->crushLimit > 0 && v->crushTurns == 0)
-    {
+    auto reject = [&](bool condition, const char* message) {
+        if (!condition)
+            return;
         if (DoCheck)
-            std::cerr << "crushLimit requires crushTurns > 0." << std::endl;
+            std::cerr << message << std::endl;
         valid = false;
-    }
+    };
+    if (v->crushLimit > 0 && v->crushTurns == 0)
+        reject(true, "crushLimit requires crushTurns > 0.");
     if (v->crushTurns > 0)
     {
-        if (hasRoyalKing || v->pseudoRoyalTypes || v->antiRoyalTypes)
-        {
-            if (DoCheck)
-                std::cerr << "crushTurns is incompatible with (pseudo/anti-)royal pieces." << std::endl;
-            valid = false;
-        }
-        if (v->wallingRule != NO_WALLING)
-        {
-            if (DoCheck)
-                std::cerr << "crushTurns is incompatible with wallingRule." << std::endl;
-            valid = false;
-        }
-        if (v->surroundClaimExtraTurn)
-        {
-            if (DoCheck)
-                std::cerr << "crushTurns is incompatible with surroundClaimExtraTurn." << std::endl;
-            valid = false;
-        }
-        if (v->forcedJumpContinuation)
-        {
-            if (DoCheck)
-                std::cerr << "crushTurns is incompatible with forcedJumpContinuation." << std::endl;
-            valid = false;
-        }
-        if (!v->multimoves.empty() || v->progressiveMultimove)
-        {
-            if (DoCheck)
-                std::cerr << "crushTurns is incompatible with multimove rules." << std::endl;
-            valid = false;
-        }
-        if (v->autoMoveTypes || v->autoMoveN > 0)
-        {
-            if (DoCheck)
-                std::cerr << "crushTurns is incompatible with autoMoveTarget." << std::endl;
-            valid = false;
-        }
-        if (v->commitGates)
-        {
-            if (DoCheck)
-                std::cerr << "crushTurns is incompatible with commitGates." << std::endl;
-            valid = false;
-        }
-        if (v->potions)
-        {
-            if (DoCheck)
-                std::cerr << "crushTurns is incompatible with potions." << std::endl;
-            valid = false;
-        }
-        if (v->petrifyOnCaptureTypes || v->petrifyBlastPieces)
-        {
-            if (DoCheck)
-                std::cerr << "crushTurns is incompatible with petrifyOnCaptureTypes and petrifyBlastPieces." << std::endl;
-            valid = false;
-        }
-        if (v->edgeInsertTypes)
-        {
-            if (DoCheck)
-                std::cerr << "crushTurns is incompatible with edgeInsertTypes." << std::endl;
-            valid = false;
-        }
-        if (v->laserGame)
-        {
-            if (DoCheck)
-                std::cerr << "crushTurns is incompatible with laserGame." << std::endl;
-            valid = false;
-        }
-        if (v->gravity != NO_GRAVITY)
-        {
-            if (DoCheck)
-                std::cerr << "crushTurns is incompatible with gravity." << std::endl;
-            valid = false;
-        }
-        if (v->cylindrical || v->toroidal || v->hexBoard)
-        {
-            if (DoCheck)
-                std::cerr << "crushTurns is not supported on wrapped or hexagonal boards." << std::endl;
-            valid = false;
-        }
+        reject(hasRoyalKing || v->pseudoRoyalTypes || v->antiRoyalTypes,
+               "crushTurns is incompatible with (pseudo/anti-)royal pieces.");
+        reject(v->wallingRule != NO_WALLING,
+               "crushTurns is incompatible with wallingRule.");
+        reject(v->surroundClaimExtraTurn,
+               "crushTurns is incompatible with surroundClaimExtraTurn.");
+        reject(v->forcedJumpContinuation,
+               "crushTurns is incompatible with forcedJumpContinuation.");
+        reject(!v->multimoves.empty() || v->progressiveMultimove,
+               "crushTurns is incompatible with multimove rules.");
+        reject(v->autoMoveTypes || v->autoMoveN > 0,
+               "crushTurns is incompatible with autoMoveTarget.");
+        reject(v->commitGates,
+               "crushTurns is incompatible with commitGates.");
+        reject(v->potions,
+               "crushTurns is incompatible with potions.");
+        reject(v->petrifyOnCaptureTypes || v->petrifyBlastPieces,
+               "crushTurns is incompatible with petrifyOnCaptureTypes and petrifyBlastPieces.");
+        reject(v->edgeInsertTypes,
+               "crushTurns is incompatible with edgeInsertTypes.");
+        reject(v->laserGame,
+               "crushTurns is incompatible with laserGame.");
+        reject(v->gravity != NO_GRAVITY,
+               "crushTurns is incompatible with gravity.");
+        reject(v->cylindrical || v->toroidal || v->hexBoard,
+               "crushTurns is not supported on wrapped or hexagonal boards.");
     }
 
     if (v->hexBoard && (v->reciprocalWeakConnectionDrop || v->weakCrosscutDropIllegal || v->weakConnectionNobiImpossible))

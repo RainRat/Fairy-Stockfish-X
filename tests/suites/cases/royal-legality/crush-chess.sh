@@ -8,7 +8,7 @@ source "${SCRIPT_DIR}/../../../../tests/lib/uci.sh"
 init_test_env "${1:-}" "${2:-}" "Crush Chess"
 
 load_inline_variants <<'INI'
-[crush-fast:chess]
+[crush-test-base:chess]
 king = -
 commoner = k
 castlingKingPiece = k
@@ -17,24 +17,15 @@ extinctionValue = loss
 extinctionPieceTypes = k
 extinctionSimulValue = draw
 
-[crush-simul-default:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
-extinctionValue = loss
-extinctionPieceTypes = k
+[crush-fast:crush-test-base]
 
-[crush-9x8:chess]
-king = -
-commoner = k
+[crush-simul-default:crush-test-base]
+extinctionSimulValue = none
+
+[crush-9x8:crush-test-base]
 maxRank = 9
 maxFile = h
 castling = false
-crushTurns = 1
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
 startFen = 8/8/8/4k3/8/4K3/8/8/8 w - - 0 1
 
 [crush-kingless:chess]
@@ -46,33 +37,13 @@ maxFile = 4
 pieceToCharTable = -
 startFen = 4/r3/4/2R1 w - - 0 1
 
-[crush-limited:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
+[crush-limited:crush-test-base]
 crushLimit = 1
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
 
-[crush-limited-two:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
+[crush-limited-two:crush-test-base]
 crushLimit = 2
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
 
-[crush-blast:chess]
-king = -
-commoner = k
-crushTurns = 1
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
+[crush-blast:crush-test-base]
 blastOnCapture = true
 castling = false
 
@@ -86,22 +57,18 @@ extinctionSimulValue = win
 extinctionAllPieceTypes = false
 extinctionSimulValue = win
 
-[blast-same-multi:chess]
+[blast-multi-base:chess]
 king = -
 commoner = k
 castling = false
 extinctionValue = loss
 extinctionPieceTypes = k q
 extinctionSimulValue = win
+
+[blast-same-multi:blast-multi-base]
 blastOnSameTypeCapture = true
 
-[blast-passive-multi:chess]
-king = -
-commoner = k
-castling = false
-extinctionValue = loss
-extinctionPieceTypes = k q
-extinctionSimulValue = win
+[blast-passive-multi:blast-multi-base]
 blastPassiveTypes = r
 
 [crush-pass-empty:chess]
@@ -114,153 +81,66 @@ maxFile = 4
 pieceToCharTable = -
 startFen = 4/1r2/2R1/4 w - - 0 1
 
-[crush-holes:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
+[crush-holes:crush-test-base]
 holeRule = past
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
 
-[crush-commoner:chess]
-king = -
-commoner = k
+[crush-commoner:crush-test-base]
 castling = false
-crushTurns = 1
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
 startFen = k7/8/8/8/8/8/4r3/7K b - - 0 1
 
-[crush-any-ext:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
-extinctionValue = loss
+[crush-any-ext:crush-test-base]
 extinctionPieceTypes = kq
 extinctionAllPieceTypes = false
-extinctionSimulValue = draw
 
-[crush-no-chart:chess]
-king = -
-commoner = k
-castlingKingPiece = k
+[crush-no-chart:crush-test-base]
 pieceToCharTable = -
-crushTurns = 1
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
 
-[crush-drops:chess]
-king = -
-commoner = k
+[crush-drops:crush-test-base]
 castling = false
-crushTurns = 1
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
 pieceDrops = true
 captureType = hand
 pocketSize = 6
 startFen = 8/8/4k3/8/4K3/4P3/8/4Q3[Q] w - - 0 1
 
-[crush-push:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
+[crush-push:crush-test-base]
 pushingStrength = r:1
 
-[crush-swap:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
+[crush-swap:crush-test-base]
 adjacentSwapMoveTypes = r
 
-[crush-pull:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
+[crush-pull:crush-test-base]
 pullingStrength = r:1
 
-[crush-flag:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
+[crush-flag:crush-test-base]
 flagPieceTypes = p
 flagRegion = d4 e4 d5 e5
 
-[crush-flag-rim:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
+[crush-flag-rim:crush-test-base]
 flagPieceTypes = k
 flagRegion = a1 h8
 
-[crush-swap-king:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
+[crush-swap-king:crush-test-base]
 crushLimit = 1
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
 adjacentSwapMoveTypes = k
 
-[crush-double-pass:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
+[crush-double-pass:crush-test-base]
 crushLimit = 1
-extinctionValue = loss
-extinctionPieceTypes = k
-extinctionSimulValue = draw
 pass = true
 
-[crush-clone:chess]
-king = -
-commoner = k
+[crush-clone:crush-test-base]
 castling = false
-crushTurns = 1
 cloneMoveTypes = r
-extinctionValue = loss
-extinctionPieceTypesBlack = r
 extinctionPieceTypesWhite = k
+extinctionPieceTypesBlack = r
+extinctionSimulValue = none
 
-[crush-rifle-morph:chess]
-king = -
-commoner = k
+[crush-rifle-morph:crush-test-base]
 castling = false
-crushTurns = 1
 rifleCapture = true
 captureMorph = true
-extinctionValue = loss
-extinctionPieceTypes = k
 doublePassEndsGame = true
+extinctionSimulValue = none
+
 INI
 
 echo "Crush Chess regression tests started"
@@ -941,48 +821,27 @@ allowChecks = true
 extinctionValue = loss
 extinctionPieceTypes = k
 
-[crush-negative:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = -1
-extinctionValue = loss
-extinctionPieceTypes = k
-
-[crush-walling:chess]
+[crush-bad-base:chess]
 king = -
 commoner = k
 castlingKingPiece = k
 crushTurns = 1
 extinctionValue = loss
 extinctionPieceTypes = k
+
+[crush-negative:crush-bad-base]
+crushTurns = -1
+
+[crush-walling:crush-bad-base]
 wallingRule = static
 
-[crush-gravity:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
-extinctionValue = loss
-extinctionPieceTypes = k
+[crush-gravity:crush-bad-base]
 gravity = south
 
-[crush-toroidal:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
-extinctionValue = loss
-extinctionPieceTypes = k
+[crush-toroidal:crush-bad-base]
 toroidal = true
 
-[crush-hex:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
-extinctionValue = loss
-extinctionPieceTypes = k
+[crush-hex:crush-bad-base]
 hexBoard = true
 
 [crush-pseudo:chess]
@@ -1005,22 +864,10 @@ commoner = k
 castlingKingPiece = k
 crushLimit = 2
 
-[crush-limit-negative:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
+[crush-limit-negative:crush-bad-base]
 crushLimit = -1
-extinctionValue = loss
-extinctionPieceTypes = k
 
-[crush-conflicts:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
-extinctionValue = loss
-extinctionPieceTypes = k
+[crush-conflicts:crush-bad-base]
 surroundClaimRegion = e4
 surroundClaimPiece = b
 surroundClaimExtraTurn = true
@@ -1033,13 +880,7 @@ edgeInsertTypes = p
 pieceDrops = true
 laserGame = true
 
-[crush-progressive:chess]
-king = -
-commoner = k
-castlingKingPiece = k
-crushTurns = 1
-extinctionValue = loss
-extinctionPieceTypes = k
+[crush-progressive:crush-bad-base]
 progressiveMultimove = true
 
 [crush-automove:chess]
