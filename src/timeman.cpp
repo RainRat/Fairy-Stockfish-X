@@ -17,6 +17,7 @@
 */
 
 #include <algorithm>
+#include <cassert>
 #include <cfloat>
 #include <cmath>
 #include <limits>
@@ -32,18 +33,18 @@ TimeManagement Time; // Our global time management object
 
 namespace {
 
-// Time limits come from UCI input; keep horizon and scaling arithmetic from
-// wrapping on values that pass the input checks but exceed 64-bit products.
-TimePoint saturating_add(TimePoint a, TimePoint b) {
-  const TimePoint maxTime = std::numeric_limits<TimePoint>::max();
-  if (a < 0 || b < 0)
-      return a + b;
+// Time limits come from UCI input and are validated non-negative; keep horizon
+// and scaling arithmetic from wrapping on values that exceed 64-bit products.
+TimePoint saturated_time_add(TimePoint a, TimePoint b) {
+  assert(a >= 0 && b >= 0);
+  constexpr TimePoint maxTime = std::numeric_limits<TimePoint>::max();
   return a > maxTime - b ? maxTime : a + b;
 }
 
-TimePoint saturating_mul(TimePoint a, TimePoint b) {
-  const TimePoint maxTime = std::numeric_limits<TimePoint>::max();
-  if (a <= 0 || b <= 0)
+TimePoint saturated_time_mul(TimePoint a, TimePoint b) {
+  assert(a >= 0 && b >= 0);
+  constexpr TimePoint maxTime = std::numeric_limits<TimePoint>::max();
+  if (a == 0 || b == 0)
       return 0;
   return a > maxTime / b ? maxTime : a * b;
 }
@@ -73,11 +74,11 @@ void TimeManagement::init(const Position& pos, Search::LimitsType& limits, Color
   if (npmsec)
   {
       if (!availableNodes) // Only once at game start
-          availableNodes = saturating_mul(npmsec, limits.time[us]); // Time is in msec
+          availableNodes = saturated_time_mul(npmsec, limits.time[us]); // Time is in msec
 
       // Convert from milliseconds to nodes
       limits.time[us] = TimePoint(availableNodes);
-      limits.inc[us] = saturating_mul(limits.inc[us], npmsec);
+      limits.inc[us] = saturated_time_mul(limits.inc[us], npmsec);
       limits.npmsec = npmsec;
   }
 
@@ -87,8 +88,8 @@ void TimeManagement::init(const Position& pos, Search::LimitsType& limits, Color
   int mtg = limits.movestogo ? std::min(limits.movestogo, 50) : 50;
 
   // Make sure timeLeft is > 0 since we may use it as a divisor
-  TimePoint horizon = saturating_add(limits.time[us],
-      saturating_mul(limits.inc[us], TimePoint(mtg - 1)));
+  TimePoint horizon = saturated_time_add(limits.time[us],
+      saturated_time_mul(limits.inc[us], TimePoint(mtg - 1)));
   TimePoint timeLeft = std::max(TimePoint(1),
       horizon - moveOverhead * (2 + mtg));
 
@@ -108,7 +109,7 @@ void TimeManagement::init(const Position& pos, Search::LimitsType& limits, Color
 
   // A user may scale time usage by setting UCI option "Slow Mover"
   // Default is 100 and changing this value will probably lose elo.
-  timeLeft = saturating_mul(slowMover, timeLeft) / 100;
+  timeLeft = saturated_time_mul(slowMover, timeLeft) / 100;
   timeLeft = std::max(TimePoint(1), timeLeft);
 
   // x basetime (+ z increment)
@@ -137,7 +138,7 @@ void TimeManagement::init(const Position& pos, Search::LimitsType& limits, Color
                                             maxScale * optimumTime)));
 
   if (Options["Ponder"])
-      optimumTime = saturating_add(optimumTime, optimumTime / 4);
+      optimumTime = saturated_time_add(optimumTime, optimumTime / 4);
 }
 
 } // namespace Stockfish
