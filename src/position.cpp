@@ -11761,93 +11761,32 @@ Value Position::blast_see(Move m) const {
           result -= CapturePieceValue[MG][dropped_piece_type(m)];
   }
 
-  // Sum up blast piece values
-  const Bitboard blastCopy = blast;
-  const bool captureBlast = capture(m) && blast_on_capture(m);
-  const bool directBlast = captureBlast
-                        || (!capture(m) && !is_self_destruct(m) && blast_on_move())
-                        || (blast_on_self_destruct() && is_self_destruct(m));
+  // Sum up blast piece values. Extinction here is a cheap heuristic only:
+  // simultaneous-extinction variants are marked SEE-unreliable, so search
+  // never relies on this approximation.
   bool extinctsUs = false;
   bool extinctsThem = false;
   while (blast)
   {
       Piece bpc = piece_on(pop_lsb(blast));
-      const Color bc = color_of(bpc);
-      if ((var->extinctionSimulValue == VALUE_NONE || !directBlast)
-          && !extinction_all_piece_types(bc)
-          && (extinction_piece_types(bc) & type_of(bpc)))
+      if (!extinction_all_piece_types(color_of(bpc))
+          && (extinction_piece_types(color_of(bpc)) & type_of(bpc)))
       {
-          if (bc == us)
+          if (color_of(bpc) == us)
               extinctsUs = true;
           else
               extinctsThem = true;
       }
-      result += bc == us ? -CapturePieceValue[MG][bpc] : CapturePieceValue[MG][bpc];
-  }
-
-  // When extinctionSimulValue is set on a direct blast, the loop above skips
-  // extinction detection; only run the pre-move count estimate for plain
-  // NORMAL/self-destruct blasts without other piece-mutating or extra-removal
-  // rules (safe because see_pruning_unreliable() is always true here).
-  const bool simpleDirectBlastCounts = (type_of(m) == NORMAL || is_self_destruct(m))
-      && !is_gating(m)
-      && !is_clone_move(m)
-      && !is_jump_capture(m)
-      && !in_opening_self_removal_phase()
-      && !captures_to_hand()
-      && !blast_promotion()
-      && !capture_morph()
-      && !var->hasMoveMorph
-      && !capture_demotion()
-      && var->changingColorTrigger == ColorChangeTrigger::NEVER
-      && !(death_on_capture_types() & piece_set(type_of(mover)))
-      && !(var->petrifyOnCaptureTypes & piece_set(type_of(mover)))
-      && !var->blastPassiveTypes
-      && !surround_capture_opposite()
-      && !surround_capture_intervene()
-      && !surround_capture_edge()
-      && remove_connect_n() == 0
-      && !var->trapRegion
-      && !(var->surroundClaimPiece != NO_PIECE_TYPE && var->surroundClaimRegion)
-      && !var->hasPushing
-      && !flip_enclosed_pieces()
-      && var->gravity == NO_GRAVITY
-      && !var->laserGame
-      && !crush_due_next();
-  if (var->extinctionSimulValue != VALUE_NONE && directBlast && simpleDirectBlastCounts)
-  {
-      const bool rifleShot = rifle_capture(m) && capture(m);
-      const Square effectiveTo = rifleShot ? from : to;
-      const Square capSq = capture(m) ? capture_square(m) : SQ_NONE;
-      const Square blastCenterSq = captureBlast
-          ? (blast_on_capture_mover_center() ? effectiveTo : capSq)
-          : effectiveTo;
-      Bitboard removed = blastCopy;
-      if (!rifleShot)
-          removed &= ~square_bb(from);
-      if (is_ok(capSq) && piece_on(capSq) != NO_PIECE)
-          removed |= square_bb(capSq);
-      const bool moverBlasted = !(blast_immune_types() & type_of(mover))
-          && (   (blast_center() && effectiveTo == blastCenterSq)
-              || (type_of(mover) != PAWN && (blast_pattern(blastCenterSq) & effectiveTo)));
-      if (is_self_destruct(m) || moverBlasted)
-          removed |= square_bb(from);
-
-      extinctsUs = extinction_met(us, ~us, removed);
-      extinctsThem = extinction_met(~us, ~us, removed);
+      result += color_of(bpc) == us ? -CapturePieceValue[MG][bpc] : CapturePieceValue[MG][bpc];
   }
 
   // Evaluate extinctions
   if (!capture(m) && !(blast_on_move() || (blast_on_self_destruct() && is_self_destruct(m))))
   {
       // For quiet moves, the opponent can decide whether to capture or not
-      // so they can pick the better of the two. When the opponent plays the
-      // blasting capture, extinctionSimulValue is from their perspective, so
-      // negate it back to ours and cap at zero.
+      // so they can pick the better of the two
       if (extinctsThem && extinctsUs)
-          return var->extinctionSimulValue != VALUE_NONE
-               ? std::min(-var->extinctionSimulValue, VALUE_ZERO)
-               : VALUE_ZERO;
+          return VALUE_ZERO;
       if (extinctsThem)
           return std::min(-extinction_value(~us), VALUE_ZERO);
       if (extinctsUs)
@@ -11855,8 +11794,6 @@ Value Position::blast_see(Move m) const {
   }
   else
   {
-      if (extinctsUs && extinctsThem && var->extinctionSimulValue != VALUE_NONE)
-          return var->extinctionSimulValue;
       if (extinctsUs)
           return extinction_value(us);
       if (extinctsThem)
@@ -12366,7 +12303,7 @@ void Position::revalidate_ep_squares(Key& k, Color stm, Square to, Piece pc) {
   st->epSquares = kept;
 }
 
-bool Position::extinction_met(Color c, Color claimSide, Bitboard removed) const {
+bool Position::extinction_met(Color c, Color claimSide) const {
 
   if (var->extinctionValue.get(c) == VALUE_NONE)
       return false;
@@ -12395,12 +12332,8 @@ bool Position::extinction_met(Color c, Color claimSide, Bitboard removed) const 
       // drops on every loss. Prisoners keep the victim's color, so
       // counting them would let the captor hoard victims forever and
       // make extinction unreachable: prison counts as gone.
-      const int remC = count_with_hand(c, pt)
-                     - (removed ? popcount(removed & (pt == ALL_PIECES ? pieces(c) : pieces(c, pt))) : 0);
-      const int remOpp = count_with_hand(~c, pt)
-                       - (removed ? popcount(removed & (pt == ALL_PIECES ? pieces(~c) : pieces(~c, pt))) : 0);
-      bool extinct = remC <= extinction_piece_count(c)
-                  && remOpp >= extinction_opponent_piece_count(c)
+      bool extinct = count_with_hand(c, pt) <= extinction_piece_count(c)
+                  && count_with_hand(~c, pt) >= extinction_opponent_piece_count(c)
                      + (extinction_claim() && c == claimSide);
       anyTypeExtinct |= extinct;
       allTypesExtinct &= extinct;

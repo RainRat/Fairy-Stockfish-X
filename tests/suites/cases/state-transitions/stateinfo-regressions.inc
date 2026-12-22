@@ -1755,8 +1755,9 @@ static void test_crush_review_regressions() {
         assert(pos.count_in_hand(BLACK, COMMONER) == 0);
     }
 
-    // extinctionSimulValue governs both immediate adjudication and blast SEE
-    // when both sides go extinct simultaneously.
+    // extinctionSimulValue governs immediate adjudication. SEE stays
+    // unreliable for these variants, so search never prunes these blasts
+    // based on the heuristic blast_see() estimate.
     {
         const std::string blastFen = "8/8/8/8/3kK3/4r3/8/8 w - - 0 1";
         const Move blastMove = make<NORMAL>(SQ_E4, SQ_E3);
@@ -1769,128 +1770,101 @@ static void test_crush_review_regressions() {
         assert(pos.is_immediate_game_end(res) && res == mate_in(0));
 
         pos.set(variants.get("test-blast-simul-default"), blastFen, false, &root, nullptr);
-        assert(!pos.see_ge(blastMove, VALUE_ZERO));
         pos.do_move(blastMove, next);
         assert(pos.is_immediate_game_end(res) && res == mate_in(0));
 
         pos.set(variants.get("test-blast-simul-draw"), blastFen, false, &root, nullptr);
-        assert(pos.see_ge(blastMove, VALUE_ZERO));
-        assert(!pos.see_ge(blastMove, Value(1)));
+        assert(pos.see_pruning_unreliable(blastMove, false));
         pos.do_move(blastMove, next);
         assert(pos.is_immediate_game_end(res) && res == VALUE_DRAW);
 
         pos.set(variants.get("test-blast-simul-win"), blastFen, false, &root, nullptr);
-        assert(pos.see_ge(blastMove, Value(1)));
+        assert(pos.see_pruning_unreliable(blastMove, false));
         pos.do_move(blastMove, next);
         assert(pos.is_immediate_game_end(res) && res == mated_in(0));
 
-        // Default extinctionAllPieceTypes=true with a single extinction type
-        // honors extinctionSimulValue in SEE when the last copies are blasted,
-        // and does not falsely trigger extinction when an extra copy survives.
         pos.set(variants.get("test-blast-simul-win-default-all"), blastFen, false, &root, nullptr);
         assert(pos.see_pruning_unreliable(blastMove, false));
-        assert(pos.see_ge(blastMove, Value(1)));
         pos.do_move(blastMove, next);
         assert(pos.is_immediate_game_end(res) && res == mated_in(0));
 
-        pos.set(variants.get("test-blast-simul-win-default-all"),
-                "7k/8/8/8/3kK3/4r3/8/8 w - - 0 1", false, &root, nullptr);
-        assert(!pos.see_ge(blastMove, VALUE_ZERO));
-
         // Multi-type extinctionAllPieceTypes=true under blastOnSameTypeCapture
-        // and blastCenter=false directly captured targets must both be modeled
-        // in blast_see() and exempt from SEE pruning.
+        // and blastCenter=false directly captured targets still adjudicate
+        // correctly and remain exempt from SEE pruning.
         const Move pawnBlast = make<NORMAL>(SQ_D3, SQ_E4);
         pos.set(variants.get("test-blast-same-multi"),
                 "8/1p6/p7/3QRq2/3Kpk2/3P4/8/8 w - - 0 2", false, &root, nullptr);
         assert(pos.see_pruning_unreliable(pawnBlast, false));
-        assert(pos.see_ge(pawnBlast, Value(1)));
         pos.do_move(pawnBlast, next);
         assert(pos.is_immediate_game_end(res) && res == mated_in(0));
 
         pos.set(variants.get("test-blast-nocenter-simul"),
                 "8/8/8/8/3Kpk2/3P4/8/8 w - - 0 1", false, &root, nullptr);
         assert(pos.see_pruning_unreliable(pawnBlast, false));
-        assert(pos.see_ge(pawnBlast, Value(1)));
         pos.do_move(pawnBlast, next);
         assert(pos.is_immediate_game_end(res) && res == mated_in(0));
 
         // Blast promotion converts blasted pieces instead of removing them, so
-        // blast_see() must not report a terminal win when play continues.
+        // play continues and SEE remains disabled for the variant.
         const Move promoteBlast = make<NORMAL>(SQ_D3, SQ_D4);
         pos.set(variants.get("test-blast-promote-simul"),
                 "8/8/8/4k3/3p4/2KQ4/8/8 w - - 0 1", false, &root, nullptr);
         assert(pos.see_pruning_unreliable(promoteBlast, false));
-        assert(!pos.see_ge(promoteBlast, VALUE_MATE_IN_MAX_PLY));
         pos.do_move(promoteBlast, next);
         assert(pos.fen() == "8/8/8/4r3/8/2R5/8/8 b - - 0 1");
         assert(!pos.is_immediate_game_end(res));
 
-        // Rifle captures keep the shooter on `from`; blast_see() must still
-        // count `from` when removed as blast center or adjacent blast victim.
+        // Rifle captures keep the shooter on `from`; adjudication still
+        // accounts for whether the shooter survives the blast.
         const Move rifleBlast = make<NORMAL>(SQ_E4, SQ_E5);
         for (const char* varName : {"test-blast-rifle-mover-simul", "test-blast-rifle-adj-simul"})
         {
             pos.set(variants.get(varName), "8/8/8/4k3/4K3/8/8/8 w - - 0 1", false, &root, nullptr);
             assert(pos.see_pruning_unreliable(rifleBlast, false));
-            assert(pos.see_ge(rifleBlast, VALUE_ZERO));
-            assert(!pos.see_ge(rifleBlast, Value(1)));
             pos.do_move(rifleBlast, next);
             assert(pos.is_immediate_game_end(res) && res == VALUE_DRAW);
         }
 
-        // Center-only rifle capture (no orthogonal/diagonal blast) leaves the
-        // shooter alive on `from`, so blast_see() must score a win, not draw.
+        // Center-only rifle capture leaves the shooter alive on `from`.
         pos.set(variants.get("test-blast-center-rifle-simul"),
                 "8/8/8/4k3/4K3/8/8/8 w - - 0 1", false, &root, nullptr);
         assert(pos.see_pruning_unreliable(rifleBlast, false));
-        assert(pos.blast_see(rifleBlast) >= VALUE_MATE_IN_MAX_PLY);
         pos.do_move(rifleBlast, next);
         assert(pos.piece_on(SQ_E4) == make_piece(WHITE, COMMONER));
         assert(pos.is_immediate_game_end(res) && res == mated_in(0));
 
-        // captureMorph turns the capturing rook into a queen before the blast,
-        // so blast_see() must skip the pre-move count estimate instead of
-        // predicting a simultaneous-extinction draw.
+        // captureMorph turns the capturing rook into a queen before the blast.
         const Move morphBlast = make<NORMAL>(SQ_F1, SQ_F4);
         pos.set(variants.get("test-blast-capture-morph-simul"),
                 "8/8/8/8/4Qq2/8/8/5R2 w - - 0 1", false, &root, nullptr);
         assert(pos.see_pruning_unreliable(morphBlast, false));
-        assert(pos.blast_see(morphBlast) != VALUE_DRAW);
         pos.do_move(morphBlast, next);
         assert(pos.fen() == "8/8/8/8/5Q2/8/8/8 b - - 0 1");
         assert(pos.is_immediate_game_end(res) && res == mated_in(0));
 
-        // Standard pawn promotion to queen survives a blastCenter=false blast,
-        // so blast_see() must skip the pre-move count estimate rather than
-        // predicting a simultaneous-extinction draw.
+        // Standard pawn promotion to queen survives a blastCenter=false blast.
         const Move promoBlast = make<PROMOTION>(SQ_E7, SQ_F8, QUEEN);
         pos.set(variants.get("test-blast-pawn-promo-simul"),
                 "4Qq2/4P3/8/8/8/8/8/8 w - - 0 1", false, &root, nullptr);
         assert(pos.see_pruning_unreliable(promoBlast, false));
-        assert(pos.blast_see(promoBlast) != VALUE_DRAW);
         pos.do_move(promoBlast, next);
         assert(pos.fen() == "5Q2/8/8/8/8/8/8/8 b - - 0 1");
         assert(pos.is_immediate_game_end(res) && res == mated_in(0));
 
         // Self-destruct removes the mover unconditionally even with
-        // blastCenter=false, so blast_see() must count it in simultaneous loss.
+        // blastCenter=false.
         const Move sdBlast = make<SPECIAL>(SQ_E4, SQ_E4, QUEEN);
         pos.set(variants.get("test-blast-selfdestruct-simul"),
                 "8/8/8/4q3/4Q3/8/8/8 w - - 0 1", false, &root, nullptr);
         assert(pos.see_pruning_unreliable(sdBlast, false));
-        assert(pos.blast_see(sdBlast) == VALUE_DRAW);
         pos.do_move(sdBlast, next);
         assert(pos.is_immediate_game_end(res) && res == VALUE_DRAW);
 
-        // Custodial capture removes an adjacent pawn immune to non-center blast,
-        // so blast_see() must skip the pre-move count estimate rather than
-        // scoring a one-sided loss.
+        // Custodial capture removes an adjacent pawn immune to non-center blast.
         const Move surroundBlast = make<NORMAL>(SQ_C3, SQ_D4);
         pos.set(variants.get("test-blast-surround-simul"),
                 "8/8/8/8/1Rpr4/2P5/8/8 w - - 0 1", false, &root, nullptr);
         assert(pos.see_pruning_unreliable(surroundBlast, false));
-        assert(pos.blast_see(surroundBlast) > -VALUE_MATE_IN_MAX_PLY);
         pos.do_move(surroundBlast, next);
         assert(pos.is_immediate_game_end(res) && res == VALUE_DRAW);
     }
