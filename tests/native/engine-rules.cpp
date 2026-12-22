@@ -1830,6 +1830,29 @@ void state() {
               std::string(c.variant) + " still claims a repetition cycle under a rule guard");
     }
 
+    // Search checks a decisive immediate game end before the prospective
+    // repetition cutoff. This position reaches a decisive flag loss while a
+    // cuckoo cycle is still available; chess's immediate 75-move draw must
+    // remain on the draw-scoring cycle path instead.
+    set_position(pos, states, "cycle-immediate-guard",
+                 "3k4/8/8/8/8/8/8/K5R1 w - - 0 1");
+    for (const char* notation : {"g1g2", "d8e8", "g2g1", "e8d8", "g1g8"})
+    {
+        Move cycleMove = parse_move(pos, notation);
+        check(pos.legal(cycleMove), std::string("cycle guard move is illegal: ") + notation);
+        states->emplace_back();
+        pos.do_move(cycleMove, states->back());
+    }
+    Value guardResult = VALUE_NONE;
+    check(pos.has_game_cycle(6), "cycle guard fixture did not expose a game cycle");
+    check(pos.is_immediate_game_end(guardResult, 6) && guardResult != VALUE_DRAW,
+          "cycle guard fixture did not expose a decisive immediate game end");
+
+    set_position(pos, states, "chess", "8/8/8/8/8/8/4K3/7k w - - 150 1");
+    Value drawResult = VALUE_NONE;
+    check(pos.is_immediate_game_end(drawResult, 6) && drawResult == VALUE_DRAW,
+          "chess immediate 75-move adjudication is no longer a draw");
+
     set_position(pos, states, "atomic",
                  "4k3/8/8/8/8/8/1p6/R3K3 b - - 0 1");
     Move move = parse_move(pos, "b2a1q");
@@ -3388,6 +3411,14 @@ customPiece1 = d:c{hurdles: 2,2; pre: 1,*; post: 1,1; hurdle_types: enemy,wall,d
 [gravity-castle-freeze:chess]
 gravity = south
 freezePieceTypes = r
+
+[cycle-immediate-guard:chess]
+flagPieceTypesWhite = r
+flagPieceTypesBlack = p
+flagRegionWhite = g8
+flagRegionBlack = a1
+flagPieceCount = 1
+flagPieceSafe = false
 )INI");
     variants.parse_istream<false>(inline_config);
 }

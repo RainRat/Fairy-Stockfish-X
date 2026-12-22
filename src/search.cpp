@@ -831,6 +831,14 @@ namespace {
         && alpha < VALUE_DRAW
         && pos.has_game_cycle(ss->ply))
     {
+        // A decisive immediate game end takes precedence over a prospective
+        // repetition draw. Draw-only immediate results keep the existing cycle
+        // path so draw scoring and pruning remain unchanged.
+        Value immediateResult;
+        if (   pos.is_immediate_game_end(immediateResult, ss->ply)
+            && immediateResult != VALUE_DRAW)
+            return immediateResult;
+
         alpha = value_draw(pos.this_thread());
         if (alpha >= beta)
             return alpha;
