@@ -406,13 +406,17 @@ Thread* ThreadPool::get_best_thread() const {
         }
         else if (bestThreadInProvenLoss)
         {
-            // A proven win must always escape a proven loss; among losses keep
-            // the shortest mated / TB conversion to match upstream voting.
+            // A proven win must always escape a proven loss. Among losses keep
+            // the shortest mated / TB conversion, matching Stockfish 19's
+            // fastest-proof voting rather than the older upstream-master rule
+            // that stalled mate for as long as possible.
             if (newThreadInProvenWin)
                 bestThread = th;
             else if (newThreadInProvenLoss && newThreadScore < bestThreadScore)
                 bestThread = th;
         }
+        // Completed decisive proofs (win or loss) override non-decisive
+        // results, matching Stockfish 19 thread selection.
         else if (   newThreadInProvenWin
                  || newThreadInProvenLoss
                  || (   newThreadScore > VALUE_TB_LOSS_IN_MAX_PLY
