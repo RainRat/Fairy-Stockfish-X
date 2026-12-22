@@ -184,6 +184,9 @@ checking = false
 customPiece1 = a:fO
 pieceToCharTable = A:a
 startFen = 8/8/8/8/4A3/8/8/8 w - - 0 1
+
+[castle1:chess]
+castlingKingsideFile = f
 INI
 
 perft_moves() {
@@ -351,6 +354,33 @@ UCI
 )
 assert_contains "$bent_slider_modifiers_out" "Modifiers are not yet implemented for bent slider in 'fO'."
 
-
+# Issue #1105: PV moves after ply 1 and ponder castling must disambiguate
+# against the position where the castling move is played, not the root position.
+castle_pv_out=$(expect -c "
+  set timeout 30
+  spawn -noecho $ENGINE
+  send \"uci\r\"
+  expect {
+    \"uciok\" {}
+    timeout { exit 1 }
+  }
+  send \"setoption name VariantPath value $tmp_ini\r\"
+  send \"setoption name UCI_Variant value castle1\r\"
+  send \"position fen 3pk2r/3p1p2/8/8/8/3p1p2/P2P1P2/3RKR2 w k - 0 1\r\"
+  send \"isready\r\"
+  expect {
+    \"readyok\" {}
+    timeout { exit 2 }
+  }
+  send \"go depth 6 searchmoves a2a3\r\"
+  expect {
+    -re {bestmove [^\r\n]+} { set bm \$expect_out(0,string) }
+    timeout { exit 3 }
+  }
+  send \"quit\r\"
+  expect eof
+" 2>&1)
+assert_contains "$castle_pv_out" "score mate -1 .* pv a2a3 e8h8"
+assert_contains "$castle_pv_out" "bestmove a2a3 ponder e8h8"
 
 echo "fairy notation regressions passed"

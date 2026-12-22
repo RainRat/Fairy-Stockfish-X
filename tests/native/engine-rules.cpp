@@ -2205,8 +2205,8 @@ void adjudication() {
     // setting in both overloads, as it already did in the no-argument form.
     Variant selfCap = *variants.get("chess");
     selfCap.selfCaptureTypes = piece_set(ROOK);
-    selfCap.selfCapture[WHITE] = true;
-    selfCap.selfCapture[BLACK] = false;
+    selfCap.selfCapture.set_color(WHITE, true);
+    selfCap.selfCapture.set_color(BLACK, false);
     UCI::init_variant(&selfCap);
     states = StateListPtr(new std::deque<StateInfo>(1));
     pos.set(&selfCap, "4k3/8/8/8/8/8/8/R3K3 w - - 0 1", false, &states->back(), nullptr);
@@ -2216,6 +2216,85 @@ void adjudication() {
     pos.set(&selfCap, "4k3/8/8/8/8/8/8/R3K3 b - - 0 1", false, &states->back(), nullptr);
     check(!pos.self_capture() && !pos.self_capture(ROOK),
           "black selfCapture override was ignored by the piece-type query");
+
+    // Per-color selfCapture / selfCaptureTypes overrides must clear simpleLegality.
+    Variant selfCapWhite = *variants.get("chess");
+    selfCapWhite.selfCapture.set_color(WHITE, true);
+    selfCapWhite.conclude();
+    check(!selfCapWhite.simpleLegality,
+          "conclude did not clear simpleLegality for per-color selfCaptureWhite");
+    Variant selfCapTypesWhite = *variants.get("chess");
+    selfCapTypesWhite.selfCaptureTypes.set_color(WHITE, piece_set(ROOK));
+    selfCapTypesWhite.conclude();
+    check(!selfCapTypesWhite.simpleLegality,
+          "conclude did not clear simpleLegality for per-color selfCaptureTypesWhite");
+    {
+        VariantMap localVariants;
+        localVariants.init();
+        std::istringstream ini(
+            "[selfcap-white-only:chess]\n"
+            "selfCaptureWhite = true\n");
+        localVariants.parse_istream<true>(ini);
+        const Variant* v = localVariants.get("selfcap-white-only");
+        check(v != nullptr && !v->simpleLegality,
+              "parsed selfCaptureWhite variant unexpectedly kept simpleLegality");
+        UCI::init_variant(v);
+        states = StateListPtr(new std::deque<StateInfo>(1));
+        pos.set(v, "4k2r/8/8/8/8/8/8/R3K3 w - - 0 1", false, &states->back(), nullptr);
+        check(!MoveList<LEGAL>(pos).contains(make_move(SQ_A1, SQ_E1)),
+              "white was allowed to self-capture royal");
+        states = StateListPtr(new std::deque<StateInfo>(1));
+        pos.set(v, "4k2r/8/8/8/8/8/R7/R3K3 w - - 0 1", false, &states->back(), nullptr);
+        Move wSelfRook = parse_move(pos, "a1a2");
+        check(wSelfRook != MOVE_NONE && pos.legal(wSelfRook),
+              "white selfCaptureWhite rook self-capture was rejected");
+        states = StateListPtr(new std::deque<StateInfo>(1));
+        pos.set(v, "4k2r/7r/8/8/8/8/8/R3K3 b - - 0 1", false, &states->back(), nullptr);
+        check(!MoveList<LEGAL>(pos).contains(make_move(SQ_H8, SQ_H7)),
+              "black was allowed to self-capture under selfCaptureWhite = true");
+    }
+    {
+        VariantMap localVariants;
+        localVariants.init();
+        std::istringstream ini(
+            "[selfcap-types-white:chess]\n"
+            "selfCaptureTypesWhite = r\n"
+            "[nfold-white-win:chess]\n"
+            "nFoldRule = 3\n"
+            "nFoldValueWhite = win\n");
+        localVariants.parse_istream<true>(ini);
+
+        const Variant* vst = localVariants.get("selfcap-types-white");
+        check(vst != nullptr && !vst->simpleLegality,
+              "parsed selfCaptureTypesWhite variant unexpectedly kept simpleLegality");
+        UCI::init_variant(vst);
+        states = StateListPtr(new std::deque<StateInfo>(1));
+        pos.set(vst, "4k2r/8/8/8/8/8/R7/RB2K3 w - - 0 1", false, &states->back(), nullptr);
+        Move wRookSelf = parse_move(pos, "a1a2");
+        check(wRookSelf != MOVE_NONE && pos.legal(wRookSelf),
+              "white rook self-capture under selfCaptureTypesWhite = r was rejected");
+        check(!MoveList<LEGAL>(pos).contains(make_move(SQ_B1, SQ_A2)),
+              "white bishop was allowed to self-capture under selfCaptureTypesWhite = r");
+        states = StateListPtr(new std::deque<StateInfo>(1));
+        pos.set(vst, "4k2r/7r/8/8/8/8/8/R3K3 b - - 0 1", false, &states->back(), nullptr);
+        check(!MoveList<LEGAL>(pos).contains(make_move(SQ_H8, SQ_H7)),
+              "black rook was allowed to self-capture under selfCaptureTypesWhite = r");
+
+        const Variant* vnf = localVariants.get("nfold-white-win");
+        check(vnf != nullptr, "failed to parse nfold-white-win variant");
+        UCI::init_variant(vnf);
+        states = StateListPtr(new std::deque<StateInfo>(1));
+        pos.set(vnf, "4k3/8/8/8/8/8/8/4K3 w - - 0 1", false, &states->back(), nullptr);
+        check(!has_insufficient_material(WHITE, pos) && !has_insufficient_material(BLACK, pos),
+              "per-color nFoldValueWhite = win did not suppress insufficient material");
+
+        const Variant* vchess = variants.get("chess");
+        UCI::init_variant(vchess);
+        states = StateListPtr(new std::deque<StateInfo>(1));
+        pos.set(vchess, "4k3/8/8/8/8/8/8/4K3 w - - 0 1", false, &states->back(), nullptr);
+        check(has_insufficient_material(WHITE, pos) && has_insufficient_material(BLACK, pos),
+              "chess bare kings unexpectedly lost insufficient material");
+    }
 
     set_position(pos, states, "push-connect",
                  "6/6/6/Rr1rr1/6 w - - 0 1");

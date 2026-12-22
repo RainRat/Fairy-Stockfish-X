@@ -2243,9 +2243,9 @@ inline bool Position::self_capture() const {
       return var->selfCaptureTypes.get(us) != NO_PIECE_SET;
   if (var->selfCapture.has_override(us))
       return var->selfCapture.get(us);
-  if (var->selfCaptureTypes != NO_PIECE_SET)
+  if (var->selfCaptureTypes.global_value() != NO_PIECE_SET)
       return var->selfCaptureTypes.get(us) != NO_PIECE_SET;
-  return var->selfCapture;
+  return var->selfCapture.global_value();
 }
 
 inline bool Position::self_capture(PieceType pt) const {
@@ -2255,7 +2255,7 @@ inline bool Position::self_capture(PieceType pt) const {
       return bool(var->selfCaptureTypes.get(us) & piece_set(pt));
   if (var->selfCapture.has_override(us))
       return var->selfCapture.get(us);
-  if (var->selfCaptureTypes != NO_PIECE_SET)
+  if (var->selfCaptureTypes.global_value() != NO_PIECE_SET)
       return bool(var->selfCaptureTypes.get(us) & piece_set(pt));
   return self_capture();
 }
@@ -3475,7 +3475,7 @@ inline bool Position::extinction_claim() const {
 
 inline PieceSet Position::extinction_piece_types() const {
   assert(var != nullptr);
-  return var->extinctionPieceTypes;
+  return var->extinctionPieceTypes.global_value();
 }
 
 inline PieceSet Position::extinction_piece_types(Color c) const {
@@ -3496,12 +3496,12 @@ inline bool Position::extinction_all_piece_types(Color c) const {
 inline bool Position::extinction_single_piece() const {
   assert(var != nullptr);
   return   var->extinctionValue.get(sideToMove) == -VALUE_MATE
-        && (var->extinctionPieceTypes & ~piece_set(ALL_PIECES));
+        && (var->extinctionPieceTypes.global_value() & ~piece_set(ALL_PIECES));
 }
 
 inline int Position::extinction_piece_count() const {
   assert(var != nullptr);
-  return var->extinctionPieceCount;
+  return var->extinctionPieceCount.global_value();
 }
 
 inline int Position::extinction_piece_count(Color c) const {
@@ -3511,7 +3511,7 @@ inline int Position::extinction_piece_count(Color c) const {
 
 inline int Position::extinction_opponent_piece_count() const {
   assert(var != nullptr);
-  return var->extinctionOpponentPieceCount;
+  return var->extinctionOpponentPieceCount.global_value();
 }
 
 inline int Position::extinction_opponent_piece_count(Color c) const {

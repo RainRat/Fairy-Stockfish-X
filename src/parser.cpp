@@ -1519,7 +1519,7 @@ bool VariantParser<DoCheck>::parse_piece_types(Variant* v) {
                             return false;
                         v->customPiece[pt - CUSTOM_PIECES] = rest;
                         for (Color c : {WHITE, BLACK})
-                            v->enPassantTypes[c] &= ~piece_set(pt);
+                            v->enPassantTypes.edit_color(c) &= ~piece_set(pt);
                         // The en-passant marker is a Betza atom, not text in a parameter.
                         const std::string& betza = v->customPiece[pt - CUSTOM_PIECES];
                         bool parameter = false;
@@ -1532,8 +1532,8 @@ bool VariantParser<DoCheck>::parse_piece_types(Variant* v) {
                         }
                         if (enPassant)
                         {
-                            v->enPassantTypes[WHITE] |= piece_set(pt);
-                            v->enPassantTypes[BLACK] |= piece_set(pt);
+                            v->enPassantTypes.edit_color(WHITE) |= piece_set(pt);
+                            v->enPassantTypes.edit_color(BLACK) |= piece_set(pt);
                         }
                     }
                     else
@@ -1568,15 +1568,16 @@ bool VariantParser<DoCheck>::parse_piece_types(Variant* v) {
                         v->add_piece(CUSTOM_PIECES_ROYAL, token);
                         v->customPiece[CUSTOM_PIECES_ROYAL - CUSTOM_PIECES] = rest;
                         v->kingType = CUSTOM_PIECES_ROYAL;
-                        v->castlingKingPiece[WHITE] = v->castlingKingPiece[BLACK] = CUSTOM_PIECES_ROYAL;
+                        v->castlingKingPiece.set_color(WHITE, CUSTOM_PIECES_ROYAL);
+                        v->castlingKingPiece.set_color(BLACK, CUSTOM_PIECES_ROYAL);
                     }
                     else
                     {
                         v->remove_piece(CUSTOM_PIECES_ROYAL);
                         v->kingType = KING;
                         for (Color c : {WHITE, BLACK})
-                            if (v->castlingKingPiece[c] == CUSTOM_PIECES_ROYAL)
-                                v->castlingKingPiece[c] = KING;
+                            if (v->castlingKingPiece.get(c) == CUSTOM_PIECES_ROYAL)
+                                v->castlingKingPiece.set_color(c, KING);
                     }
                 }
             }
@@ -1663,7 +1664,7 @@ bool VariantParser<DoCheck>::parse_legacy_attributes(Variant* v) {
             return false;
         }
         for (Color c : {WHITE, BLACK})
-            v->promotionRegion[c] = zone_bb(c, promotionRank, v->maxRank);
+            v->promotionRegion.set_color(c, zone_bb(c, promotionRank, v->maxRank));
     }
     Rank doubleStepRank = RANK_2;
     Rank doubleStepRankMin = RANK_2;
@@ -1684,20 +1685,33 @@ bool VariantParser<DoCheck>::parse_legacy_attributes(Variant* v) {
             return false;
         }
         for (Color c : {WHITE, BLACK})
-            v->doubleStepRegion[c] =   zone_bb(c, doubleStepRankMin, v->maxRank)
-                                    & ~forward_ranks_bb(c, relative_rank(c, doubleStepRank, v->maxRank));
+            v->doubleStepRegion.set_color(c, zone_bb(c, doubleStepRankMin, v->maxRank)
+                                    & ~forward_ranks_bb(c, relative_rank(c, doubleStepRank, v->maxRank)));
     }
     if (!parse_named_color_pair(
             config, "whiteFlag", "blackFlag",
-            v->flagRegion[WHITE], v->flagRegion[BLACK], DoCheck,
-            [&](const std::string&, const std::string& raw, Bitboard& target) { return set(raw, target); }))
+            v->flagRegion, v->flagRegion, DoCheck,
+            [&](const std::string& key, const std::string& raw, ColorSetting<Bitboard>& target) {
+                Bitboard bb;
+                if (!set(raw, bb)) return false;
+                target.set_color(key == "whiteFlag" ? WHITE : BLACK, bb);
+                return true;
+            }))
         return false;
-    parse_attribute<false>("castlingRookPiece", v->castlingRookPieces[WHITE], v);
-    parse_attribute<false>("castlingRookPiece", v->castlingRookPieces[BLACK], v);
+    {
+        PieceSet crp = NO_PIECE_SET;
+        if (parse_attribute<false>("castlingRookPiece", crp, v))
+            v->castlingRookPieces.set_global(crp);
+    }
     if (!parse_named_color_pair(
             config, "whiteDropRegion", "blackDropRegion",
-            v->dropRegion[WHITE], v->dropRegion[BLACK], DoCheck,
-            [&](const std::string&, const std::string& raw, PieceTypeBitboardGroup& target) { return set(raw, target); }))
+            v->dropRegion, v->dropRegion, DoCheck,
+            [&](const std::string& key, const std::string& raw, ColorSetting<PieceTypeBitboardGroup>& target) {
+                PieceTypeBitboardGroup grp;
+                if (!set(raw, grp)) return false;
+                target.set_color(key == "whiteDropRegion" ? WHITE : BLACK, grp);
+                return true;
+            }))
         return false;
 
     bool dropOnTop = false;
@@ -2240,9 +2254,9 @@ bool VariantParser<DoCheck>::parse_official_options(Variant* v) {
                                      ColorSetting<PieceSet>& target) {
         auto applySide = [&](Color c, bool value) {
             if (value)
-                target[c] |= piece_set(pt);
+                target.edit_color(c) |= piece_set(pt);
             else
-                target[c] &= ~piece_set(pt);
+                target.edit_color(c) &= ~piece_set(pt);
         };
         ColorSetting<bool> legacy;
         parse_color_setting(boolKey, legacy);
@@ -3214,8 +3228,6 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
             || v->captureDrops
             || v->symmetricDropTypes
             || v->openingSwapDrop
-            || v->selfCapture
-            || v->selfCaptureTypes != NO_PIECE_SET
             || v->selfCapture.get(WHITE)
             || v->selfCapture.get(BLACK)
             || v->selfCaptureTypes.get(WHITE) != NO_PIECE_SET
@@ -3275,10 +3287,8 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
     }
     if (v->openingSwapDrop
         && (!v->pieceDrops
-            || !v->mustDrop
+            || !v->mustDrop.global_value()
             || v->captureType != MOVE_OUT
-            || v->selfCapture
-            || v->selfCaptureTypes != NO_PIECE_SET
             || v->selfCapture.get(WHITE)
             || v->selfCapture.get(BLACK)
             || v->selfCaptureTypes.get(WHITE) != NO_PIECE_SET

@@ -354,7 +354,7 @@ std::string variant_info_json(const std::string& name) {
     field(movement, b, "gravity", quote(gravity_name(v.gravity)));
     field(movement, b, "crushTurns", std::to_string(v.crushTurns));
     field(movement, b, "crushLimit", std::to_string(v.crushLimit));
-    field(movement, b, "mustCapture", boolean(v.mustCapture));
+    field(movement, b, "mustCapture", boolean(v.mustCapture.global_value()));
     field(movement, b, "immobilityIllegal", boolean(v.immobilityIllegal));
     field(movement, b, "freezePieceTypes", piece_set_json(v.freezePieceTypes));
     field(movement, b, "freezeImmunePieceTypes", piece_set_json(v.freezeImmunePieceTypes));
@@ -390,8 +390,8 @@ std::string variant_info_json(const std::string& name) {
     limits << '}'; field(promotion, b, "limits", limits.str());
     field(promotion, b, "sittuyin", boolean(v.sittuyinPromotion));
     field(promotion, b, "onCapture", boolean(v.piecePromotionOnCapture));
-    field(promotion, b, "mandatoryPawn", boolean(v.mandatoryPawnPromotion));
-    field(promotion, b, "mandatoryPiece", boolean(v.mandatoryPiecePromotion));
+    field(promotion, b, "mandatoryPawn", boolean(v.mandatoryPawnPromotion.global_value()));
+    field(promotion, b, "mandatoryPiece", boolean(v.mandatoryPiecePromotion.global_value()));
     field(promotion, b, "demotion", boolean(v.pieceDemotion));
     field(promotion, b, "captureDemotion", boolean(v.captureDemotion));
     field(promotion, b, "shogiStyle", boolean(v.shogiStylePromotions));
@@ -446,8 +446,8 @@ std::string variant_info_json(const std::string& name) {
     std::ostringstream drops; drops << '{'; b = true;
     field(drops, b, "enabled", boolean(v.pieceDrops));
     field(drops, b, "capturesToHand", boolean(v.captureType != MOVE_OUT));
-    field(drops, b, "mustDrop", boolean(v.mustDrop));
-    field(drops, b, "mustDropType", piece_type_json(v.mustDropType));
+    field(drops, b, "mustDrop", boolean(v.mustDrop.global_value()));
+    field(drops, b, "mustDropType", piece_type_json(v.mustDropType.global_value()));
     field(drops, b, "dropLoop", boolean(v.dropLoop));
     field(drops, b, "firstRankPawnDrops", boolean(v.firstRankPawnDrops));
     field(drops, b, "promotionZonePawnDrops", boolean(v.promotionZonePawnDrops));
@@ -477,9 +477,9 @@ std::string variant_info_json(const std::string& name) {
     std::ostringstream end; end << '{'; b = true;
     field(end, b, "checking", quote(checking_name(v.checking)));
     field(end, b, "allowChecks", boolean(v.allowChecks));
-    field(end, b, "dropChecks", boolean(v.dropChecks));
+    field(end, b, "dropChecks", boolean(v.dropChecks.global_value()));
     field(end, b, "dropChecksByColor", color_bools(v.dropChecks[WHITE], v.dropChecks[BLACK]));
-    field(end, b, "mustCapture", boolean(v.mustCapture));
+    field(end, b, "mustCapture", boolean(v.mustCapture.global_value()));
     field(end, b, "mustCaptureByColor", color_bools(v.mustCapture[WHITE], v.mustCapture[BLACK]));
     field(end, b, "kingType", variant_piece_type_json(v, v.kingType));
     field(end, b, "nMoveRule", std::to_string(v.nMoveRule));
@@ -488,14 +488,14 @@ std::string variant_info_json(const std::string& name) {
     field(end, b, "bareKingRule", boolean(v.bareKingRule));
     field(end, b, "bareKingExemptTypes", piece_set_json(v.bareKingExemptTypes));
     field(end, b, "bareKingDeadTypes", piece_set_json(v.bareKingDeadTypes));
-    field(end, b, "nFoldValue", quote(value_name(v.nFoldValue)));
+    field(end, b, "nFoldValue", quote(value_name(v.nFoldValue.global_value())));
     field(end, b, "nFoldValueAbsolute", boolean(v.nFoldValueAbsolute));
     field(end, b, "perpetualCheckIllegal", boolean(v.perpetualCheckIllegal));
     field(end, b, "moveRepetitionIllegal", boolean(v.moveRepetitionIllegal));
     field(end, b, "chasingRule", quote(chasing_name(v.chasingRule)));
-    field(end, b, "stalemateValue", quote(value_name(v.stalemateValue)));
+    field(end, b, "stalemateValue", quote(value_name(v.stalemateValue.global_value())));
     field(end, b, "stalematePieceCount", boolean(v.stalematePieceCount));
-    field(end, b, "checkmateValue", quote(value_name(v.checkmateValue)));
+    field(end, b, "checkmateValue", quote(value_name(v.checkmateValue.global_value())));
     field(end, b, "noCheckmateTypes", color_piece_sets(v.dropNoCheckmate[WHITE], v.dropNoCheckmate[BLACK]));
     field(end, b, "shatarMateRule", boolean(v.shatarMateRule));
     field(end, b, "bikjangRule", boolean(v.bikjangRule));
@@ -507,7 +507,7 @@ std::string variant_info_json(const std::string& name) {
     end << '}'; field(out, first, "gameEnd", end.str());
 
     std::ostringstream extinction; extinction << '{'; b = true;
-    field(extinction, b, "value", quote(value_name(v.extinctionValue)));
+    field(extinction, b, "value", quote(value_name(v.extinctionValue.global_value())));
     field(extinction, b, "valueByColor", color_ints(int(v.extinctionValue[WHITE]), int(v.extinctionValue[BLACK])));
     field(extinction, b, "simulValue", quote(value_name(v.extinctionSimulValue)));
     field(extinction, b, "claim", boolean(v.extinctionClaim));
@@ -519,11 +519,11 @@ std::string variant_info_json(const std::string& name) {
     field(extinction, b, "antiRoyalTypes", piece_set_json(v.antiRoyalTypes));
     field(extinction, b, "antiRoyalCount", std::to_string(v.antiRoyalCount));
     field(extinction, b, "antiRoyalSelfCaptureOnly", boolean(v.antiRoyalSelfCaptureOnly));
-    field(extinction, b, "pieceTypes", piece_set_json(v.extinctionPieceTypes));
+    field(extinction, b, "pieceTypes", piece_set_json(v.extinctionPieceTypes.global_value()));
     field(extinction, b, "pieceTypesByColor", color_piece_sets(v.extinctionPieceTypes[WHITE], v.extinctionPieceTypes[BLACK]));
     field(extinction, b, "allPieceTypesByColor", color_bools(v.extinctionAllPieceTypes[WHITE], v.extinctionAllPieceTypes[BLACK]));
-    field(extinction, b, "pieceCount", std::to_string(v.extinctionPieceCount));
-    field(extinction, b, "opponentPieceCount", std::to_string(v.extinctionOpponentPieceCount));
+    field(extinction, b, "pieceCount", std::to_string(v.extinctionPieceCount.global_value()));
+    field(extinction, b, "opponentPieceCount", std::to_string(v.extinctionOpponentPieceCount.global_value()));
     field(extinction, b, "pieceCountByColor", color_ints(v.extinctionPieceCount[WHITE], v.extinctionPieceCount[BLACK]));
     field(extinction, b, "opponentPieceCountByColor", color_ints(v.extinctionOpponentPieceCount[WHITE], v.extinctionOpponentPieceCount[BLACK]));
     extinction << '}'; field(out, first, "extinction", extinction.str());

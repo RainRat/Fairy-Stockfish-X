@@ -93,7 +93,7 @@ std::string square(const Position& pos, Square s);
 std::string exchange(const Position& pos, Move m);
 std::string dropped_piece(const Position& pos, Move m);
 std::string move(const Position& pos, Move m);
-std::string pv(const Position& pos, Depth depth, Value alpha, Value beta);
+std::string pv(Position& pos, Depth depth, Value alpha, Value beta);
 std::string wdl(Value v, int ply);
 Move to_move(const Position& pos, std::string& str);
 

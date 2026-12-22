@@ -447,7 +447,9 @@ inline bool has_insufficient_material(Color c, const Position& pos) {
         || pos.enclosing_drop()
         || pos.count_in_hand(c, ALL_PIECES)
         || (pos.extinction_value() != VALUE_NONE && (pos.extinction_piece_types(c) & ~pos.pseudo_royal_types()))
-        || (pos.variant()->nFoldRule && pos.variant()->nFoldValue != VALUE_DRAW)
+        || (pos.variant()->nFoldRule
+            && (pos.variant()->nFoldValue.get(WHITE) != VALUE_DRAW
+                || pos.variant()->nFoldValue.get(BLACK) != VALUE_DRAW))
         || (pos.flag_region(c) && pos.pieces(c, pos.flag_piece_types(c)))
         || pos.points_goal() > 0
         || pos.check_counting()

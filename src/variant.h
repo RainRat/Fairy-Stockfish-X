@@ -102,7 +102,11 @@ struct ColorSetting {
     return byColorSet[c] ? byColor[c] : global;
   }
 
-  T& operator[](Color c) {
+  constexpr const T& global_value() const {
+    return global;
+  }
+
+  T& edit_color(Color c) {
     byColorSet[c] = true;
     return byColor[c];
   }
@@ -135,10 +139,6 @@ struct ColorSetting {
   ColorSetting& operator=(const T& value) {
     set_global(value);
     return *this;
-  }
-
-  operator const T&() const {
-    return global;
   }
 };
 
@@ -771,10 +771,10 @@ struct Variant {
       if (is_custom(pt))
           customPiece[pt - CUSTOM_PIECES].clear();
       for (Color c : {WHITE, BLACK})
-          enPassantTypes[c] &= ~piece_set(pt);
+          enPassantTypes.edit_color(c) &= ~piece_set(pt);
       // erase from promotion types to ensure consistency
-      promotionPieceTypes[WHITE] &= ~piece_set(pt);
-      promotionPieceTypes[BLACK] &= ~piece_set(pt);
+      promotionPieceTypes.edit_color(WHITE) &= ~piece_set(pt);
+      promotionPieceTypes.edit_color(BLACK) &= ~piece_set(pt);
   }
 
   void reset_pieces() {
@@ -786,8 +786,8 @@ struct Variant {
       symbolToPieceType.clear();
       pieceTypes = NO_PIECE_SET;
       // clear promotion types to ensure consistency
-      promotionPieceTypes[WHITE] = NO_PIECE_SET;
-      promotionPieceTypes[BLACK] = NO_PIECE_SET;
+      promotionPieceTypes.set_color(WHITE, NO_PIECE_SET);
+      promotionPieceTypes.set_color(BLACK, NO_PIECE_SET);
   }
 
   // Reset values that always need to be redefined
@@ -796,8 +796,7 @@ struct Variant {
       endgameEval = EG_EVAL_CHESS;
       gatingFromHand = true;
       extinctionMustAppear = NO_PIECE_SET;
-      for (Color c : {WHITE, BLACK})
-          std::fill(std::begin(gatingPieceAfter[c]), std::end(gatingPieceAfter[c]), NO_PIECE_TYPE);
+      gatingPieceAfter.set_global(std::array<PieceType, PIECE_TYPE_NB>{});
       return this;
   }
 

@@ -175,10 +175,10 @@ namespace {
     // https://arxiv.org/abs/2009.04374
     Variant* torpedo_variant() {
         Variant* v = chess_variant_base()->init();
-        v->doubleStepRegion[WHITE] = PieceTypeBitboardGroup(Bitboard(0));
-        v->doubleStepRegion[BLACK] = PieceTypeBitboardGroup(Bitboard(0));
-        v->doubleStepRegion[WHITE].set('P', AllSquares);
-        v->doubleStepRegion[BLACK].set('P', AllSquares);
+        v->doubleStepRegion.set_color(WHITE, PieceTypeBitboardGroup(Bitboard(0)));
+        v->doubleStepRegion.set_color(BLACK, PieceTypeBitboardGroup(Bitboard(0)));
+        v->doubleStepRegion.edit_color(WHITE).set('P', AllSquares);
+        v->doubleStepRegion.edit_color(BLACK).set('P', AllSquares);
         return v;
     }
     Variant* spell_chess_variant() {
@@ -225,10 +225,10 @@ namespace {
         v->promotionPawnTypes = piece_set(CUSTOM_PIECE_1);
         v->enPassantTypes = piece_set(CUSTOM_PIECE_1);
         v->nMoveRuleTypes = piece_set(CUSTOM_PIECE_1);
-        v->doubleStepRegion[WHITE] = PieceTypeBitboardGroup(Bitboard(0));
-        v->doubleStepRegion[BLACK] = PieceTypeBitboardGroup(Bitboard(0));
-        v->doubleStepRegion[WHITE].set('P', Rank2BB);
-        v->doubleStepRegion[BLACK].set('P', Rank7BB);
+        v->doubleStepRegion.set_color(WHITE, PieceTypeBitboardGroup(Bitboard(0)));
+        v->doubleStepRegion.set_color(BLACK, PieceTypeBitboardGroup(Bitboard(0)));
+        v->doubleStepRegion.edit_color(WHITE).set('P', Rank2BB);
+        v->doubleStepRegion.edit_color(BLACK).set('P', Rank7BB);
         return v;
     }
     // Pawnback
@@ -243,10 +243,10 @@ namespace {
         v->promotionPawnTypes = piece_set(CUSTOM_PIECE_1);
         v->enPassantTypes = piece_set(CUSTOM_PIECE_1);
         v->nMoveRuleTypes = NO_PIECE_SET; // backwards pawn moves are reversible
-        v->doubleStepRegion[WHITE] = PieceTypeBitboardGroup(Bitboard(0));
-        v->doubleStepRegion[BLACK] = PieceTypeBitboardGroup(Bitboard(0));
-        v->doubleStepRegion[WHITE].set('P', Rank2BB);
-        v->doubleStepRegion[BLACK].set('P', Rank7BB);
+        v->doubleStepRegion.set_color(WHITE, PieceTypeBitboardGroup(Bitboard(0)));
+        v->doubleStepRegion.set_color(BLACK, PieceTypeBitboardGroup(Bitboard(0)));
+        v->doubleStepRegion.edit_color(WHITE).set('P', Rank2BB);
+        v->doubleStepRegion.edit_color(BLACK).set('P', Rank7BB);
         return v;
     }
     // Legan Chess
@@ -255,9 +255,10 @@ namespace {
         Variant* v =  chess_variant_base()->init();
         v->remove_piece(PAWN);
         v->add_piece(CUSTOM_PIECE_1, 'p', "mflFcflW");
-        v->promotionRegion[WHITE] = make_bitboard(SQ_A8, SQ_B8, SQ_C8, SQ_D8, SQ_A7, SQ_A6, SQ_A5);
-        v->promotionRegion[BLACK] = make_bitboard(SQ_E1, SQ_F1, SQ_G1, SQ_H1, SQ_H2, SQ_H3, SQ_H4);
-        v->mainPromotionPawnType[WHITE] = v->mainPromotionPawnType[BLACK] = CUSTOM_PIECE_1;
+        v->promotionRegion.set_color(WHITE, make_bitboard(SQ_A8, SQ_B8, SQ_C8, SQ_D8, SQ_A7, SQ_A6, SQ_A5));
+        v->promotionRegion.set_color(BLACK, make_bitboard(SQ_E1, SQ_F1, SQ_G1, SQ_H1, SQ_H2, SQ_H3, SQ_H4));
+        v->mainPromotionPawnType.set_color(WHITE, CUSTOM_PIECE_1);
+        v->mainPromotionPawnType.set_color(BLACK, CUSTOM_PIECE_1);
         v->promotionPawnTypes = piece_set(CUSTOM_PIECE_1);
 
         v->nMoveRuleTypes = piece_set(CUSTOM_PIECE_1);
@@ -296,10 +297,10 @@ namespace {
         v->add_piece(KHON, 's');
         v->add_piece(MET, 'm');
         v->startFen = "rnsmksnr/8/pppppppp/8/8/PPPPPPPP/8/RNSKMSNR w - - 0 1";
-        v->promotionRegion[WHITE] = Rank6BB | Rank7BB | Rank8BB;
-        v->promotionRegion[BLACK] = Rank3BB | Rank2BB | Rank1BB;
-        v->promotionPieceTypes[WHITE] = piece_set(MET);
-        v->promotionPieceTypes[BLACK] = piece_set(MET);
+        v->promotionRegion.set_color(WHITE, Rank6BB | Rank7BB | Rank8BB);
+        v->promotionRegion.set_color(BLACK, Rank3BB | Rank2BB | Rank1BB);
+        v->promotionPieceTypes.set_color(WHITE, piece_set(MET));
+        v->promotionPieceTypes.set_color(BLACK, piece_set(MET));
         v->doubleStep = false;
         v->castling = false;
         v->nMoveRule = 0;
@@ -343,8 +344,8 @@ namespace {
         v->add_piece(KHON, 'b');
         v->add_piece(MET, 'q');
         v->startFen = "rnbqkbnr/8/pppppppp/8/8/PPPPPPPP/8/RNBQKBNR w - - 0 1";
-        v->promotionPieceTypes[WHITE] = piece_set(ROOK) | KNIGHT | KHON | MET;
-        v->promotionPieceTypes[BLACK] = piece_set(ROOK) | KNIGHT | KHON | MET;
+        v->promotionPieceTypes.set_color(WHITE, piece_set(ROOK) | KNIGHT | KHON | MET);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(ROOK) | KNIGHT | KHON | MET);
         v->doubleStep = false;
         v->castling = false;
         v->countingRule = ASEAN_COUNTING;
@@ -358,8 +359,8 @@ namespace {
         v->remove_piece(MET);
         v->add_piece(AIWOK, 'a');
         v->startFen = "rnsaksnr/8/pppppppp/8/8/PPPPPPPP/8/RNSKASNR w - - 0 1";
-        v->promotionPieceTypes[WHITE] = piece_set(AIWOK);
-        v->promotionPieceTypes[BLACK] = piece_set(AIWOK);
+        v->promotionPieceTypes.set_color(WHITE, piece_set(AIWOK));
+        v->promotionPieceTypes.set_color(BLACK, piece_set(AIWOK));
         return v;
     }
     // Shatranj
@@ -374,8 +375,8 @@ namespace {
         v->add_piece(ALFIL, 'b');
         v->add_piece(FERS, 'q');
         v->startFen = "rnbkqbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBKQBNR w - - 0 1";
-        v->promotionPieceTypes[WHITE] = piece_set(FERS);
-        v->promotionPieceTypes[BLACK] = piece_set(FERS);
+        v->promotionPieceTypes.set_color(WHITE, piece_set(FERS));
+        v->promotionPieceTypes.set_color(BLACK, piece_set(FERS));
         v->doubleStep = false;
         v->castling = false;
         v->extinctionValue = -VALUE_MATE;
@@ -406,8 +407,8 @@ namespace {
         v->remove_piece(QUEEN);
         v->add_piece(AMAZON, 'a');
         v->startFen = "rnbakbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBAKBNR w KQkq - 0 1";
-        v->promotionPieceTypes[WHITE] = piece_set(AMAZON) | ROOK | BISHOP | KNIGHT;
-        v->promotionPieceTypes[BLACK] = piece_set(AMAZON) | ROOK | BISHOP | KNIGHT;
+        v->promotionPieceTypes.set_color(WHITE, piece_set(AMAZON) | ROOK | BISHOP | KNIGHT);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(AMAZON) | ROOK | BISHOP | KNIGHT);
         return v;
     }
     // Nightrider chess
@@ -417,8 +418,8 @@ namespace {
         Variant* v = chess_variant_base()->init();
         v->remove_piece(KNIGHT);
         v->add_piece(CUSTOM_PIECE_1, 'n', "NN");
-        v->promotionPieceTypes[WHITE] = piece_set(QUEEN) | ROOK | BISHOP | CUSTOM_PIECE_1;
-        v->promotionPieceTypes[BLACK] = piece_set(QUEEN) | ROOK | BISHOP | CUSTOM_PIECE_1;
+        v->promotionPieceTypes.set_color(WHITE, piece_set(QUEEN) | ROOK | BISHOP | CUSTOM_PIECE_1);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(QUEEN) | ROOK | BISHOP | CUSTOM_PIECE_1);
         return v;
     }
     // Grasshopper chess
@@ -426,8 +427,8 @@ namespace {
     Variant* grasshopper_variant() {
         Variant* v = chess_variant_base()->init();
         v->add_piece(CUSTOM_PIECE_1, 'g', "gQ");
-        v->promotionPieceTypes[WHITE] |= CUSTOM_PIECE_1;
-        v->promotionPieceTypes[BLACK] |= CUSTOM_PIECE_1;
+        v->promotionPieceTypes.edit_color(WHITE) |= CUSTOM_PIECE_1;
+        v->promotionPieceTypes.edit_color(BLACK) |= CUSTOM_PIECE_1;
         v->startFen = "rnbqkbnr/gggggggg/pppppppp/8/8/PPPPPPPP/GGGGGGGG/RNBQKBNR w KQkq - 0 1";
         v->doubleStep = false;
         return v;
@@ -441,8 +442,8 @@ namespace {
         v->remove_piece(BISHOP);
         v->add_piece(KNIBIS, 'n');
         v->add_piece(BISKNI, 'b');
-        v->promotionPieceTypes[WHITE] = piece_set(QUEEN) | ROOK | BISKNI | KNIBIS;
-        v->promotionPieceTypes[BLACK] = piece_set(QUEEN) | ROOK | BISKNI | KNIBIS;
+        v->promotionPieceTypes.set_color(WHITE, piece_set(QUEEN) | ROOK | BISKNI | KNIBIS);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(QUEEN) | ROOK | BISKNI | KNIBIS);
         return v;
     }
     // New Zealand
@@ -453,9 +454,10 @@ namespace {
         v->remove_piece(KNIGHT);
         v->add_piece(ROOKNI, 'r');
         v->add_piece(KNIROO, 'n');
-        v->castlingRookPieces[WHITE] = v->castlingRookPieces[BLACK] = piece_set(ROOKNI);
-        v->promotionPieceTypes[WHITE] = piece_set(QUEEN) | ROOKNI | BISHOP | KNIROO;
-        v->promotionPieceTypes[BLACK] = piece_set(QUEEN) | ROOKNI | BISHOP | KNIROO;
+        v->castlingRookPieces.set_color(WHITE, piece_set(ROOKNI));
+        v->castlingRookPieces.set_color(BLACK, piece_set(ROOKNI));
+        v->promotionPieceTypes.set_color(WHITE, piece_set(QUEEN) | ROOKNI | BISHOP | KNIROO);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(QUEEN) | ROOKNI | BISHOP | KNIROO);
         return v;
     }
     // King of the Hill
@@ -488,9 +490,10 @@ namespace {
         v->remove_piece(KNIGHT);
         v->startFen = "rmbqkbmr/pppppppp/8/8/8/8/PPPPPPPP/RMBQKBMR w KQkq - 0 1";
         v->kingType = KNIGHT;
-        v->castlingKingPiece[WHITE] = v->castlingKingPiece[BLACK] = KING;
-        v->promotionPieceTypes[WHITE] = piece_set(COMMONER) | QUEEN | ROOK | BISHOP;
-        v->promotionPieceTypes[BLACK] = piece_set(COMMONER) | QUEEN | ROOK | BISHOP;
+        v->castlingKingPiece.set_color(WHITE, KING);
+        v->castlingKingPiece.set_color(BLACK, KING);
+        v->promotionPieceTypes.set_color(WHITE, piece_set(COMMONER) | QUEEN | ROOK | BISHOP);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(COMMONER) | QUEEN | ROOK | BISHOP);
         return v;
     }
     // Misere chess
@@ -523,8 +526,8 @@ namespace {
         v->remove_piece(KING);
         v->add_piece(COMMONER, 'k');
         v->castlingKingPiece = COMMONER;
-        v->promotionPieceTypes[WHITE] = piece_set(COMMONER) | QUEEN | ROOK | BISHOP | KNIGHT;
-        v->promotionPieceTypes[BLACK] = piece_set(COMMONER) | QUEEN | ROOK | BISHOP | KNIGHT;
+        v->promotionPieceTypes.set_color(WHITE, piece_set(COMMONER) | QUEEN | ROOK | BISHOP | KNIGHT);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(COMMONER) | QUEEN | ROOK | BISHOP | KNIGHT);
         v->stalemateValue = VALUE_MATE;
         v->extinctionValue = VALUE_MATE;
         v->extinctionPieceTypes = piece_set(ALL_PIECES);
@@ -557,8 +560,8 @@ namespace {
     // http://www.binnewirtz.com/Schlagschach1.htm
     Variant* codrus_variant() {
         Variant* v = giveaway_variant()->init();
-        v->promotionPieceTypes[WHITE] = piece_set(QUEEN) | ROOK | BISHOP | KNIGHT;
-        v->promotionPieceTypes[BLACK] = piece_set(QUEEN) | ROOK | BISHOP | KNIGHT;
+        v->promotionPieceTypes.set_color(WHITE, piece_set(QUEEN) | ROOK | BISHOP | KNIGHT);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(QUEEN) | ROOK | BISHOP | KNIGHT);
         v->extinctionPieceTypes = piece_set(COMMONER);
         return v;
     }
@@ -569,8 +572,8 @@ namespace {
         v->remove_piece(KING);
         v->add_piece(COMMONER, 'k');
         v->castlingKingPiece = COMMONER;
-        v->promotionPieceTypes[WHITE] = piece_set(COMMONER) | QUEEN | ROOK | BISHOP | KNIGHT;
-        v->promotionPieceTypes[BLACK] = piece_set(COMMONER) | QUEEN | ROOK | BISHOP | KNIGHT;
+        v->promotionPieceTypes.set_color(WHITE, piece_set(COMMONER) | QUEEN | ROOK | BISHOP | KNIGHT);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(COMMONER) | QUEEN | ROOK | BISHOP | KNIGHT);
         v->extinctionValue = -VALUE_MATE;
         v->extinctionPieceTypes = piece_set(COMMONER) | QUEEN | ROOK | BISHOP | KNIGHT | PAWN;
         v->extinctionAllPieceTypes = false;
@@ -580,8 +583,8 @@ namespace {
     // https://en.wikipedia.org/wiki/V._R._Parton#Kinglet_chess
     Variant* kinglet_variant() {
         Variant* v = extinction_variant()->init();
-        v->promotionPieceTypes[WHITE] = piece_set(COMMONER);
-        v->promotionPieceTypes[BLACK] = piece_set(COMMONER);
+        v->promotionPieceTypes.set_color(WHITE, piece_set(COMMONER));
+        v->promotionPieceTypes.set_color(BLACK, piece_set(COMMONER));
         v->extinctionPieceTypes = piece_set(PAWN);
         return v;
     }
@@ -603,9 +606,9 @@ namespace {
     Variant* horde_variant() {
         Variant* v = chess_variant_base()->init();
         v->startFen = "rnbqkbnr/pppppppp/8/1PP2PP1/PPPPPPPP/PPPPPPPP/PPPPPPPP/PPPPPPPP w kq - 0 1";
-        v->doubleStepRegion[WHITE] |= Rank1BB;
-        v->enPassantRegion[WHITE] = Rank6BB; // exclude en passant on second rank
-        v->enPassantRegion[BLACK] = Rank3BB; // exclude en passant on second rank
+        v->doubleStepRegion.edit_color(WHITE) |= Rank1BB;
+        v->enPassantRegion.set_color(WHITE, Rank6BB); // exclude en passant on second rank
+        v->enPassantRegion.set_color(BLACK, Rank3BB); // exclude en passant on second rank
         v->extinctionValue = -VALUE_MATE;
         v->extinctionPieceTypes = piece_set(ALL_PIECES);
         return v;
@@ -681,7 +684,8 @@ namespace {
         v->startFen = "3p2/6/6/6/6/6/6/2P3 w - - 0 1";
         v->stalemateValue = -VALUE_MATE;
         v->wallingRule = STATIC;
-        v->wallingRegion[WHITE] = v->wallingRegion[BLACK] = AllSquares ^ make_bitboard(SQ_C1, SQ_D8);
+        v->wallingRegion.set_color(WHITE, AllSquares ^ make_bitboard(SQ_C1, SQ_D8));
+        v->wallingRegion.set_color(BLACK, AllSquares ^ make_bitboard(SQ_C1, SQ_D8));
         return v;
     }
 
@@ -690,7 +694,8 @@ namespace {
         v->maxRank = RANK_7;
         v->maxFile = FILE_G;
         v->startFen = "3p3/7/7/7/7/7/3P3 w - - 0 1";
-        v->wallingRegion[WHITE] = v->wallingRegion[BLACK] = AllSquares ^ make_bitboard(SQ_D1, SQ_D7);
+        v->wallingRegion.set_color(WHITE, AllSquares ^ make_bitboard(SQ_D1, SQ_D7));
+        v->wallingRegion.set_color(BLACK, AllSquares ^ make_bitboard(SQ_D1, SQ_D7));
         return v;
     }
 
@@ -813,8 +818,8 @@ namespace {
         v->mustDrop = true;
         v->pieceDrops = true;
         v->captureType = MOVE_OUT;
-        v->dropRegion[WHITE] = Rank1BB;
-        v->dropRegion[BLACK] = Rank8BB;
+        v->dropRegion.set_color(WHITE, Rank1BB);
+        v->dropRegion.set_color(BLACK, Rank8BB);
         v->dropOnOppositeColors = piece_set(BISHOP);
         v->castlingDroppedPiece = true;
         v->nnueAlias = "nn-";
@@ -832,12 +837,12 @@ namespace {
         v->mustDrop = true;
         v->pieceDrops = true;
         v->captureType = MOVE_OUT;
-        v->dropRegion[WHITE] = Rank1BB | Rank2BB | Rank3BB;
-        v->dropRegion[BLACK] = Rank8BB | Rank7BB | Rank6BB;
+        v->dropRegion.set_color(WHITE, Rank1BB | Rank2BB | Rank3BB);
+        v->dropRegion.set_color(BLACK, Rank8BB | Rank7BB | Rank6BB);
         v->sittuyinRookDrop = true;
         v->sittuyinPromotion = true;
-        v->promotionRegion[WHITE] = make_bitboard(SQ_A8, SQ_B7, SQ_C6, SQ_D5, SQ_E5, SQ_F6, SQ_G7, SQ_H8);
-        v->promotionRegion[BLACK] = make_bitboard(SQ_A1, SQ_B2, SQ_C3, SQ_D4, SQ_E4, SQ_F3, SQ_G2, SQ_H1);
+        v->promotionRegion.set_color(WHITE, make_bitboard(SQ_A8, SQ_B7, SQ_C6, SQ_D5, SQ_E5, SQ_F6, SQ_G7, SQ_H8));
+        v->promotionRegion.set_color(BLACK, make_bitboard(SQ_A1, SQ_B2, SQ_C3, SQ_D4, SQ_E4, SQ_F3, SQ_G2, SQ_H1));
         v->promotionLimit[FERS] = 1;
         v->immobilityIllegal = false;
         v->countingRule = ASEAN_COUNTING;
@@ -856,8 +861,8 @@ namespace {
         v->startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[HEhe] w KQBCDFGkqbcdfg - 0 1";
         v->gating = true;
         v->seirawanGating = true;
-        v->promotionPieceTypes[WHITE] = piece_set(ARCHBISHOP) | CHANCELLOR | QUEEN | ROOK | BISHOP | KNIGHT;
-        v->promotionPieceTypes[BLACK] = piece_set(ARCHBISHOP) | CHANCELLOR | QUEEN | ROOK | BISHOP | KNIGHT;
+        v->promotionPieceTypes.set_color(WHITE, piece_set(ARCHBISHOP) | CHANCELLOR | QUEEN | ROOK | BISHOP | KNIGHT);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(ARCHBISHOP) | CHANCELLOR | QUEEN | ROOK | BISHOP | KNIGHT);
         return v;
     }
     // S-House
@@ -884,10 +889,10 @@ namespace {
         v->startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[Dd] w KQkq - 0 1";
         v->pieceDrops = true;
         v->captureType = MOVE_OUT;
-        v->dropRegion[WHITE] = Rank1BB;
-        v->dropRegion[BLACK] = Rank8BB;
-        v->promotionPieceTypes[WHITE] = piece_set(ARCHBISHOP) | QUEEN | ROOK | BISHOP | KNIGHT;
-        v->promotionPieceTypes[BLACK] = piece_set(ARCHBISHOP) | QUEEN | ROOK | BISHOP | KNIGHT;
+        v->dropRegion.set_color(WHITE, Rank1BB);
+        v->dropRegion.set_color(BLACK, Rank8BB);
+        v->promotionPieceTypes.set_color(WHITE, piece_set(ARCHBISHOP) | QUEEN | ROOK | BISHOP | KNIGHT);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(ARCHBISHOP) | QUEEN | ROOK | BISHOP | KNIGHT);
         return v;
     }
     // Base used for most shogi variants
@@ -908,8 +913,8 @@ namespace {
         v->startFen = "rbsgk/4p/5/P4/KGSBR[-] w 0 1";
         v->pieceDrops = true;
         v->captureType = HAND;
-        v->promotionRegion[WHITE] = Rank5BB;
-        v->promotionRegion[BLACK] = Rank1BB;
+        v->promotionRegion.set_color(WHITE, Rank5BB);
+        v->promotionRegion.set_color(BLACK, Rank1BB);
         v->doubleStep = false;
         v->castling = false;
         v->promotedPieceType[SHOGI_PAWN] = GOLD;
@@ -945,8 +950,8 @@ namespace {
         v->add_piece(LANCE, 'l');
         v->add_piece(SHOGI_KNIGHT, 'n');
         v->startFen = "p+nks+l/5/5/5/+LSK+NP[-] w 0 1";
-        v->promotionRegion[WHITE] = AllSquares;
-        v->promotionRegion[BLACK] = AllSquares;
+        v->promotionRegion.set_color(WHITE, AllSquares);
+        v->promotionRegion.set_color(BLACK, AllSquares);
         v->mandatoryPiecePromotion = true;
         v->pieceDemotion = true;
         v->dropPromoted = true;
@@ -969,8 +974,8 @@ namespace {
         Variant* v = kyotoshogi_variant()->init();
         v->maxFile = FILE_D;
         v->startFen = "kb+r+l/p3/4/3P/+L+RBK[-] w 0 1";
-        v->promotionRegion[WHITE] = AllSquares;
-        v->promotionRegion[BLACK] = AllSquares;
+        v->promotionRegion.set_color(WHITE, AllSquares);
+        v->promotionRegion.set_color(BLACK, AllSquares);
         v->piecePromotionOnCapture = true;
         v->promotedPieceType[LANCE]        = SILVER;
         v->promotedPieceType[BISHOP]       = GOLD;
@@ -1000,16 +1005,16 @@ namespace {
         v->add_piece(WAZIR, 'g');
         v->add_piece(COMMONER, 'l');
         v->startFen = "gle/1c1/1C1/ELG[-] w 0 1";
-        v->promotionRegion[WHITE] = Rank4BB;
-        v->promotionRegion[BLACK] = Rank1BB;
+        v->promotionRegion.set_color(WHITE, Rank4BB);
+        v->promotionRegion.set_color(BLACK, Rank1BB);
         v->mandatoryPiecePromotion = true;
         v->immobilityIllegal = false;
         v->dropNoCheckmate = NO_PIECE_SET;
         v->extinctionValue = -VALUE_MATE;
         v->extinctionPieceTypes = piece_set(COMMONER);
         v->flagPieceTypes = piece_set(COMMONER);
-        v->flagRegion[WHITE] = Rank4BB;
-        v->flagRegion[BLACK] = Rank1BB;
+        v->flagRegion.set_color(WHITE, Rank4BB);
+        v->flagRegion.set_color(BLACK, Rank1BB);
         v->flagPieceSafe = true;
         v->dropNoDoubled = NO_PIECE_SET;
         v->nFoldValue = VALUE_DRAW;
@@ -1025,8 +1030,8 @@ namespace {
         v->maxRank = RANK_6;
         v->maxFile = FILE_E;
         v->startFen = "sgkgs/5/1ppp1/1PPP1/5/SGKGS[-] w 0 1";
-        v->promotionRegion[WHITE] = Rank5BB | Rank6BB;
-        v->promotionRegion[BLACK] = Rank2BB | Rank1BB;
+        v->promotionRegion.set_color(WHITE, Rank5BB | Rank6BB);
+        v->promotionRegion.set_color(BLACK, Rank2BB | Rank1BB);
         return v;
     }
     // Judkins shogi
@@ -1038,8 +1043,8 @@ namespace {
         v->maxFile = FILE_F;
         v->add_piece(SHOGI_KNIGHT, 'n');
         v->startFen = "rbnsgk/5p/6/6/P5/KGSNBR[-] w 0 1";
-        v->promotionRegion[WHITE] = Rank5BB | Rank6BB;
-        v->promotionRegion[BLACK] = Rank2BB | Rank1BB;
+        v->promotionRegion.set_color(WHITE, Rank5BB | Rank6BB);
+        v->promotionRegion.set_color(BLACK, Rank2BB | Rank1BB);
         v->promotedPieceType[SHOGI_KNIGHT] = GOLD;
         return v;
     }
@@ -1064,8 +1069,8 @@ namespace {
         v->startFen = "rpckcpl/3f3/sssssss/2s1S2/SSSSSSS/3F3/LPCKCPR[-] w 0 1";
         v->pieceDrops = true;
         v->captureType = HAND;
-        v->promotionRegion[WHITE] = Rank6BB | Rank7BB;
-        v->promotionRegion[BLACK] = Rank2BB | Rank1BB;
+        v->promotionRegion.set_color(WHITE, Rank6BB | Rank7BB);
+        v->promotionRegion.set_color(BLACK, Rank2BB | Rank1BB);
         v->doubleStep = false;
         v->castling = false;
         v->promotedPieceType[SHOGI_PAWN]    = CUSTOM_PIECE_6; // swallow promotes to goose
@@ -1091,8 +1096,8 @@ namespace {
         v->maxFile = FILE_H;
         v->add_piece(CUSTOM_PIECE_1, 'n', "fNsW");
         v->startFen = "1nbgkgn1/1r4b1/pppppppp/8/8/PPPPPPPP/1B4R1/1NGKGBN1[-] w 0 1";
-        v->promotionRegion[WHITE] = Rank6BB | Rank7BB | Rank8BB;
-        v->promotionRegion[BLACK] = Rank3BB | Rank2BB | Rank1BB;
+        v->promotionRegion.set_color(WHITE, Rank6BB | Rank7BB | Rank8BB);
+        v->promotionRegion.set_color(BLACK, Rank3BB | Rank2BB | Rank1BB);
         v->promotedPieceType[CUSTOM_PIECE_1] = GOLD;
         v->mandatoryPiecePromotion = true;
         return v;
@@ -1106,10 +1111,10 @@ namespace {
         v->maxFile = FILE_F;
         v->remove_piece(BISHOP);
         v->startFen = "rnqknr/pppppp/6/6/PPPPPP/RNQKNR w - - 0 1";
-        v->promotionRegion[WHITE] = Rank6BB;
-        v->promotionRegion[BLACK] = Rank1BB;
-        v->promotionPieceTypes[WHITE] = piece_set(QUEEN) | ROOK | KNIGHT;
-        v->promotionPieceTypes[BLACK] = piece_set(QUEEN) | ROOK | KNIGHT;
+        v->promotionRegion.set_color(WHITE, Rank6BB);
+        v->promotionRegion.set_color(BLACK, Rank1BB);
+        v->promotionPieceTypes.set_color(WHITE, piece_set(QUEEN) | ROOK | KNIGHT);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(QUEEN) | ROOK | KNIGHT);
         v->doubleStep = false;
         v->castling = false;
         return v;
@@ -1121,8 +1126,8 @@ namespace {
         v->maxRank = RANK_5;
         v->maxFile = FILE_E;
         v->startFen = "rnbqk/ppppp/5/PPPPP/RNBQK w - - 0 1";
-        v->promotionRegion[WHITE] = Rank5BB;
-        v->promotionRegion[BLACK] = Rank1BB;
+        v->promotionRegion.set_color(WHITE, Rank5BB);
+        v->promotionRegion.set_color(BLACK, Rank1BB);
         v->doubleStep = false;
         v->castling = false;
         return v;
@@ -1136,8 +1141,8 @@ namespace {
         v->remove_piece(QUEEN);
         v->add_piece(CHANCELLOR, 'c');
         v->startFen = "rnbckbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBCKBNR w KQkq - 0 1";
-        v->promotionPieceTypes[WHITE] = piece_set(CHANCELLOR) | ROOK | BISHOP | KNIGHT;
-        v->promotionPieceTypes[BLACK] = piece_set(CHANCELLOR) | ROOK | BISHOP | KNIGHT;
+        v->promotionPieceTypes.set_color(WHITE, piece_set(CHANCELLOR) | ROOK | BISHOP | KNIGHT);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(CHANCELLOR) | ROOK | BISHOP | KNIGHT);
         return v;
     }
     // Sort of almost chess
@@ -1148,8 +1153,8 @@ namespace {
         v->pieceToCharTable = "PNBRQ...........CKpnbrq...........ck";
         v->add_piece(CHANCELLOR, 'c');
         v->startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBCKBNR w KQkq - 0 1";
-        v->promotionPieceTypes[WHITE] = piece_set(CHANCELLOR) | ROOK | BISHOP | KNIGHT;
-        v->promotionPieceTypes[BLACK] = piece_set(QUEEN) | ROOK | BISHOP | KNIGHT;
+        v->promotionPieceTypes.set_color(WHITE, piece_set(CHANCELLOR) | ROOK | BISHOP | KNIGHT);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(QUEEN) | ROOK | BISHOP | KNIGHT);
         return v;
     }
     // Chigorin chess
@@ -1160,8 +1165,8 @@ namespace {
         v->pieceToCharTable = "PNBR............CKpnbrq............k";
         v->add_piece(CHANCELLOR, 'c');
         v->startFen = "rbbqkbbr/pppppppp/8/8/8/8/PPPPPPPP/RNNCKNNR w KQkq - 0 1";
-        v->promotionPieceTypes[WHITE] = piece_set(CHANCELLOR) | ROOK | KNIGHT;
-        v->promotionPieceTypes[BLACK] = piece_set(QUEEN) | ROOK | BISHOP;
+        v->promotionPieceTypes.set_color(WHITE, piece_set(CHANCELLOR) | ROOK | KNIGHT);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(QUEEN) | ROOK | BISHOP);
         return v;
     }
     // Perfect chess
@@ -1172,9 +1177,10 @@ namespace {
         v->add_piece(ARCHBISHOP, 'm');
         v->add_piece(AMAZON, 'g');
         v->startFen = "cmqgkbnr/pppppppp/8/8/8/8/PPPPPPPP/CMQGKBNR w KQkq - 0 1";
-        v->promotionPieceTypes[WHITE] = piece_set(AMAZON) | CHANCELLOR | ARCHBISHOP | QUEEN | ROOK | BISHOP | KNIGHT;
-        v->promotionPieceTypes[BLACK] = piece_set(AMAZON) | CHANCELLOR | ARCHBISHOP | QUEEN | ROOK | BISHOP | KNIGHT;
-        v->castlingRookPieces[WHITE] = v->castlingRookPieces[BLACK] |= piece_set(CHANCELLOR);
+        v->promotionPieceTypes.set_color(WHITE, piece_set(AMAZON) | CHANCELLOR | ARCHBISHOP | QUEEN | ROOK | BISHOP | KNIGHT);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(AMAZON) | CHANCELLOR | ARCHBISHOP | QUEEN | ROOK | BISHOP | KNIGHT);
+        v->castlingRookPieces.edit_color(WHITE) |= piece_set(CHANCELLOR);
+        v->castlingRookPieces.edit_color(BLACK) |= piece_set(CHANCELLOR);
         return v;
     }
     // Spartan chess
@@ -1187,13 +1193,13 @@ namespace {
         v->add_piece(CUSTOM_PIECE_2, 'l', "FAsmW");
         v->add_piece(CUSTOM_PIECE_3, 'c', "WD");
         v->startFen = "lgkcckwl/hhhhhhhh/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1";
-        v->mainPromotionPawnType[BLACK] = CUSTOM_PIECE_1;
-        v->promotionPawnTypes[BLACK] = piece_set(CUSTOM_PIECE_1);
+        v->mainPromotionPawnType.set_color(BLACK, CUSTOM_PIECE_1);
+        v->promotionPawnTypes.set_color(BLACK, piece_set(CUSTOM_PIECE_1));
         v->nMoveRuleTypes.set_color(BLACK, piece_set(CUSTOM_PIECE_1));
-        v->promotionPieceTypes[BLACK] = piece_set(COMMONER) | DRAGON | ARCHBISHOP | CUSTOM_PIECE_2 | CUSTOM_PIECE_3;
+        v->promotionPieceTypes.set_color(BLACK, piece_set(COMMONER) | DRAGON | ARCHBISHOP | CUSTOM_PIECE_2 | CUSTOM_PIECE_3);
         v->promotionLimit[COMMONER] = 2;
-        v->enPassantRegion[WHITE] = 0;
-        v->enPassantRegion[BLACK] = 0;
+        v->enPassantRegion.set_color(WHITE, 0);
+        v->enPassantRegion.set_color(BLACK, 0);
         v->extinctionPieceCount = 0;
         v->extinctionPseudoRoyal = true;
         v->dupleCheck = true;
@@ -1207,8 +1213,8 @@ namespace {
         v->remove_piece(QUEEN);
         v->add_piece(BERS, 'j');
         v->startFen = "rnbjkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBJKBNR w - - 0 1";
-        v->promotionPieceTypes[WHITE] = piece_set(BERS);
-        v->promotionPieceTypes[BLACK] = piece_set(BERS);
+        v->promotionPieceTypes.set_color(WHITE, piece_set(BERS));
+        v->promotionPieceTypes.set_color(BLACK, piece_set(BERS));
         v->doubleStep = false;
         v->castling = false;
         v->extinctionValue = VALUE_DRAW; // Robado
@@ -1256,8 +1262,8 @@ namespace {
         v->castling = false;
         v->stalemateValue = -VALUE_MATE;
         v->flagPieceTypes = piece_set(BREAKTHROUGH_PIECE);
-        v->flagRegion[WHITE] = Rank8BB;
-        v->flagRegion[BLACK] = Rank1BB;
+        v->flagRegion.set_color(WHITE, Rank8BB);
+        v->flagRegion.set_color(BLACK, Rank1BB);
         return v;
     }
     // Ataxx
@@ -1408,8 +1414,8 @@ namespace {
         v->startFen = "lc******/rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR/LC****** w KQkq - 0 1";
         v->gating = true;
         v->commitGates = true;
-        v->promotionPieceTypes[BLACK] = piece_set(CUSTOM_PIECE_1) | CUSTOM_PIECE_7 | QUEEN | ROOK | BISHOP | KNIGHT;
-        v->promotionPieceTypes[WHITE] = piece_set(CUSTOM_PIECE_1) | CUSTOM_PIECE_7 | QUEEN | ROOK | BISHOP | KNIGHT;
+        v->promotionPieceTypes.set_color(BLACK, piece_set(CUSTOM_PIECE_1) | CUSTOM_PIECE_7 | QUEEN | ROOK | BISHOP | KNIGHT);
+        v->promotionPieceTypes.set_color(WHITE, piece_set(CUSTOM_PIECE_1) | CUSTOM_PIECE_7 | QUEEN | ROOK | BISHOP | KNIGHT);
         return v;
     }
     // Shogi (Japanese chess)
@@ -1421,8 +1427,8 @@ namespace {
         v->add_piece(LANCE, 'l');
         v->add_piece(SHOGI_KNIGHT, 'n');
         v->startFen = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL[-] w 0 1";
-        v->promotionRegion[WHITE] = Rank7BB | Rank8BB | Rank9BB;
-        v->promotionRegion[BLACK] = Rank3BB | Rank2BB | Rank1BB;
+        v->promotionRegion.set_color(WHITE, Rank7BB | Rank8BB | Rank9BB);
+        v->promotionRegion.set_color(BLACK, Rank3BB | Rank2BB | Rank1BB);
         v->promotedPieceType[LANCE]        = GOLD;
         v->promotedPieceType[SHOGI_KNIGHT] = GOLD;
         return v;
@@ -1479,8 +1485,8 @@ namespace {
         v->add_piece(CUSTOM_PIECE_4, 'g', "WfFbR"); // Yari gold
         v->add_piece(CUSTOM_PIECE_5, 's', "fKbR"); // Yari silver
         v->startFen = "rnnkbbr/7/ppppppp/7/7/7/PPPPPPP/7/RBBKNNR[-] w 0 1";
-        v->promotionRegion[WHITE] = Rank7BB | Rank8BB | Rank9BB;
-        v->promotionRegion[BLACK] = Rank3BB | Rank2BB | Rank1BB;
+        v->promotionRegion.set_color(WHITE, Rank7BB | Rank8BB | Rank9BB);
+        v->promotionRegion.set_color(BLACK, Rank3BB | Rank2BB | Rank1BB);
         v->promotedPieceType[SHOGI_PAWN] = CUSTOM_PIECE_5;
         v->promotedPieceType[CUSTOM_PIECE_1] = CUSTOM_PIECE_4;
         v->promotedPieceType[CUSTOM_PIECE_2] = CUSTOM_PIECE_4;
@@ -1508,8 +1514,8 @@ namespace {
         v->add_piece(KNIGHT, 'n');
         v->add_piece(QUEEN, 'q');
         v->startFen = "lnsgkqgsnl/1r6b1/pppppppppp/10/10/10/10/PPPPPPPPPP/1B6R1/LNSGQKGSNL[-] w 0 1";
-        v->promotionRegion[WHITE] = Rank8BB | Rank9BB | Rank10BB;
-        v->promotionRegion[BLACK] = Rank3BB | Rank2BB | Rank1BB;
+        v->promotionRegion.set_color(WHITE, Rank8BB | Rank9BB | Rank10BB);
+        v->promotionRegion.set_color(BLACK, Rank3BB | Rank2BB | Rank1BB);
         v->promotedPieceType[CUSTOM_PIECE_1] = GOLD;
         v->promotedPieceType[KNIGHT] = GOLD;
         return v;
@@ -1526,8 +1532,8 @@ namespace {
         v->add_piece(ARCHBISHOP, 'a');
         v->add_piece(CHANCELLOR, 'c');
         v->startFen = "rnabqkbcnr/pppppppppp/10/10/10/10/PPPPPPPPPP/RNABQKBCNR w KQkq - 0 1";
-        v->promotionPieceTypes[WHITE] = piece_set(ARCHBISHOP) | CHANCELLOR | QUEEN | ROOK | BISHOP | KNIGHT;
-        v->promotionPieceTypes[BLACK] = piece_set(ARCHBISHOP) | CHANCELLOR | QUEEN | ROOK | BISHOP | KNIGHT;
+        v->promotionPieceTypes.set_color(WHITE, piece_set(ARCHBISHOP) | CHANCELLOR | QUEEN | ROOK | BISHOP | KNIGHT);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(ARCHBISHOP) | CHANCELLOR | QUEEN | ROOK | BISHOP | KNIGHT);
         return v;
     }
     // Capahouse
@@ -1570,8 +1576,8 @@ namespace {
         v->castlingQueensideFile = FILE_B;
         v->add_piece(ARCHBISHOP, 'j');
         v->startFen = "rjnbkqbnjr/pppppppppp/10/10/10/10/PPPPPPPPPP/RJNBKQBNJR w KQkq - 0 1";
-        v->promotionPieceTypes[WHITE] = piece_set(ARCHBISHOP) | QUEEN | ROOK | BISHOP | KNIGHT;
-        v->promotionPieceTypes[BLACK] = piece_set(ARCHBISHOP) | QUEEN | ROOK | BISHOP | KNIGHT;
+        v->promotionPieceTypes.set_color(WHITE, piece_set(ARCHBISHOP) | QUEEN | ROOK | BISHOP | KNIGHT);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(ARCHBISHOP) | QUEEN | ROOK | BISHOP | KNIGHT);
         return v;
     }
     // Modern chess
@@ -1582,16 +1588,16 @@ namespace {
         v->pieceToCharTable = "PNBRQ..M.............Kpnbrq..m.............k";
         v->maxRank = RANK_9;
         v->maxFile = FILE_I;
-        v->promotionRegion[WHITE] = Rank9BB;
-        v->promotionRegion[BLACK] = Rank1BB;
-        v->doubleStepRegion[WHITE] = Rank2BB;
-        v->doubleStepRegion[BLACK] = Rank8BB;
+        v->promotionRegion.set_color(WHITE, Rank9BB);
+        v->promotionRegion.set_color(BLACK, Rank1BB);
+        v->doubleStepRegion.set_color(WHITE, Rank2BB);
+        v->doubleStepRegion.set_color(BLACK, Rank8BB);
         v->castlingKingsideFile = FILE_G;
         v->castlingQueensideFile = FILE_C;
         v->add_piece(ARCHBISHOP, 'm');
         v->startFen = "rnbqkmbnr/ppppppppp/9/9/9/9/9/PPPPPPPPP/RNBMKQBNR w KQkq - 0 1";
-        v->promotionPieceTypes[WHITE] = piece_set(ARCHBISHOP) | QUEEN | ROOK | BISHOP | KNIGHT;
-        v->promotionPieceTypes[BLACK] = piece_set(ARCHBISHOP) | QUEEN | ROOK | BISHOP | KNIGHT;
+        v->promotionPieceTypes.set_color(WHITE, piece_set(ARCHBISHOP) | QUEEN | ROOK | BISHOP | KNIGHT);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(ARCHBISHOP) | QUEEN | ROOK | BISHOP | KNIGHT);
         return v;
     }
     // Chancellor chess
@@ -1602,16 +1608,16 @@ namespace {
         v->pieceToCharTable = "PNBRQ...........CKpnbrq...........ck";
         v->maxRank = RANK_9;
         v->maxFile = FILE_I;
-        v->promotionRegion[WHITE] = Rank9BB;
-        v->promotionRegion[BLACK] = Rank1BB;
-        v->doubleStepRegion[WHITE] = Rank2BB;
-        v->doubleStepRegion[BLACK] = Rank8BB;
+        v->promotionRegion.set_color(WHITE, Rank9BB);
+        v->promotionRegion.set_color(BLACK, Rank1BB);
+        v->doubleStepRegion.set_color(WHITE, Rank2BB);
+        v->doubleStepRegion.set_color(BLACK, Rank8BB);
         v->castlingKingsideFile = FILE_G;
         v->castlingQueensideFile = FILE_C;
         v->add_piece(CHANCELLOR, 'c');
         v->startFen = "rnbqkcnbr/ppppppppp/9/9/9/9/9/PPPPPPPPP/RNBQKCNBR w KQkq - 0 1";
-        v->promotionPieceTypes[WHITE] = piece_set(CHANCELLOR) | QUEEN | ROOK | BISHOP | KNIGHT;
-        v->promotionPieceTypes[BLACK] = piece_set(CHANCELLOR) | QUEEN | ROOK | BISHOP | KNIGHT;
+        v->promotionPieceTypes.set_color(WHITE, piece_set(CHANCELLOR) | QUEEN | ROOK | BISHOP | KNIGHT);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(CHANCELLOR) | QUEEN | ROOK | BISHOP | KNIGHT);
         return v;
     }
     // Embassy chess
@@ -1637,8 +1643,8 @@ namespace {
         v->castlingQueensideFile = FILE_C;
         v->add_piece(CENTAUR, 'c');
         v->startFen = "rcnbqkbncr/pppppppppp/10/10/10/10/PPPPPPPPPP/RCNBQKBNCR w KQkq - 0 1";
-        v->promotionPieceTypes[WHITE] = piece_set(CENTAUR) | QUEEN | ROOK | BISHOP | KNIGHT;
-        v->promotionPieceTypes[BLACK] = piece_set(CENTAUR) | QUEEN | ROOK | BISHOP | KNIGHT;
+        v->promotionPieceTypes.set_color(WHITE, piece_set(CENTAUR) | QUEEN | ROOK | BISHOP | KNIGHT);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(CENTAUR) | QUEEN | ROOK | BISHOP | KNIGHT);
         return v;
     }
     // Gustav III chess
@@ -1653,8 +1659,8 @@ namespace {
         v->castlingQueensideFile = FILE_D;
         v->add_piece(AMAZON, 'a');
         v->startFen = "arnbqkbnra/*pppppppp*/*8*/*8*/*8*/*8*/*PPPPPPPP*/ARNBQKBNRA w KQkq - 0 1";
-        v->promotionPieceTypes[WHITE] = piece_set(AMAZON) | QUEEN | ROOK | BISHOP | KNIGHT;
-        v->promotionPieceTypes[BLACK] = piece_set(AMAZON) | QUEEN | ROOK | BISHOP | KNIGHT;
+        v->promotionPieceTypes.set_color(WHITE, piece_set(AMAZON) | QUEEN | ROOK | BISHOP | KNIGHT);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(AMAZON) | QUEEN | ROOK | BISHOP | KNIGHT);
         return v;
     }
     // Jeson mor
@@ -1688,8 +1694,8 @@ namespace {
         v->add_piece(COMMONER, 'm');
         v->add_piece(WAZIR, 'w');
         v->startFen = "rnebmk1wbenr/1ppppp1pppp1/6f5/p5p4p/P5P4P/6F5/1PPPPP1PPPP1/RNEBMK1WBENR w - - 0 1";
-        v->promotionPieceTypes[WHITE] = piece_set(FERS);
-        v->promotionPieceTypes[BLACK] = piece_set(FERS);
+        v->promotionPieceTypes.set_color(WHITE, piece_set(FERS));
+        v->promotionPieceTypes.set_color(BLACK, piece_set(FERS));
         v->doubleStep = false;
         v->castling = false;
         v->extinctionValue = -VALUE_MATE;
@@ -1712,10 +1718,10 @@ namespace {
         v->add_piece(ARCHBISHOP, 'a');
         v->add_piece(CHANCELLOR, 'c');
         v->startFen = "r8r/1nbqkcabn1/pppppppppp/10/10/10/10/PPPPPPPPPP/1NBQKCABN1/R8R w - - 0 1";
-        v->promotionPieceTypes[WHITE] = piece_set(ARCHBISHOP) | CHANCELLOR | QUEEN | ROOK | BISHOP | KNIGHT;
-        v->promotionPieceTypes[BLACK] = piece_set(ARCHBISHOP) | CHANCELLOR | QUEEN | ROOK | BISHOP | KNIGHT;
-        v->promotionRegion[WHITE] = Rank8BB | Rank9BB | Rank10BB;
-        v->promotionRegion[BLACK] = Rank3BB | Rank2BB | Rank1BB;
+        v->promotionPieceTypes.set_color(WHITE, piece_set(ARCHBISHOP) | CHANCELLOR | QUEEN | ROOK | BISHOP | KNIGHT);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(ARCHBISHOP) | CHANCELLOR | QUEEN | ROOK | BISHOP | KNIGHT);
+        v->promotionRegion.set_color(WHITE, Rank8BB | Rank9BB | Rank10BB);
+        v->promotionRegion.set_color(BLACK, Rank3BB | Rank2BB | Rank1BB);
         v->promotionLimit[ARCHBISHOP] = 1;
         v->promotionLimit[CHANCELLOR] = 1;
         v->promotionLimit[QUEEN] = 1;
@@ -1724,8 +1730,8 @@ namespace {
         v->promotionLimit[KNIGHT] = 2;
         v->mandatoryPawnPromotion = false;
         v->immobilityIllegal = true;
-        v->doubleStepRegion[WHITE] = Rank3BB;
-        v->doubleStepRegion[BLACK] = Rank8BB;
+        v->doubleStepRegion.set_color(WHITE, Rank3BB);
+        v->doubleStepRegion.set_color(BLACK, Rank8BB);
         v->castling = false;
         return v;
     }
@@ -1740,11 +1746,11 @@ namespace {
         v->add_piece(CUSTOM_PIECE_2, 'w', "CF");
         v->add_piece(CUSTOM_PIECE_3, 'l', "FDH");
         v->startFen = "rw6wr/clbnqknbla/pppppppppp/10/10/10/10/PPPPPPPPPP/CLBNQKNBLA/RW6WR w - - 0 1";
-        v->promotionPieceTypes[WHITE] &= ~piece_set(KNIGHT);
-        v->promotionPieceTypes[WHITE] |= CUSTOM_PIECE_1;
-        v->promotionPieceTypes[WHITE] |= CUSTOM_PIECE_2;
-        v->promotionPieceTypes[WHITE] |= CUSTOM_PIECE_3;
-        v->promotionPieceTypes[BLACK] = v->promotionPieceTypes[WHITE];
+        v->promotionPieceTypes.edit_color(WHITE) &= ~piece_set(KNIGHT);
+        v->promotionPieceTypes.edit_color(WHITE) |= CUSTOM_PIECE_1;
+        v->promotionPieceTypes.edit_color(WHITE) |= CUSTOM_PIECE_2;
+        v->promotionPieceTypes.edit_color(WHITE) |= CUSTOM_PIECE_3;
+        v->promotionPieceTypes.set_color(BLACK, v->promotionPieceTypes[WHITE]);
         v->promotionLimit[CUSTOM_PIECE_1] = 2;
         v->promotionLimit[CUSTOM_PIECE_2] = 2;
         v->promotionLimit[CUSTOM_PIECE_3] = 2;
@@ -1762,12 +1768,12 @@ namespace {
         v->add_piece(CHANCELLOR, 'm');
         v->add_piece(CUSTOM_PIECE_1, 'c', "DAW"); // Champion
         v->add_piece(CUSTOM_PIECE_2, 'w', "CF"); // Wizard
-        v->promotionPieceTypes[WHITE] = piece_set(ARCHBISHOP) | CHANCELLOR | QUEEN;
-        v->promotionPieceTypes[BLACK] = piece_set(ARCHBISHOP) | CHANCELLOR | QUEEN;
-        v->promotionRegion[WHITE] = Rank10BB;
-        v->promotionRegion[BLACK] = Rank1BB;
-        v->doubleStepRegion[WHITE] = Rank3BB;
-        v->doubleStepRegion[BLACK] = Rank8BB;
+        v->promotionPieceTypes.set_color(WHITE, piece_set(ARCHBISHOP) | CHANCELLOR | QUEEN);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(ARCHBISHOP) | CHANCELLOR | QUEEN);
+        v->promotionRegion.set_color(WHITE, Rank10BB);
+        v->promotionRegion.set_color(BLACK, Rank1BB);
+        v->doubleStepRegion.set_color(WHITE, Rank3BB);
+        v->doubleStepRegion.set_color(BLACK, Rank8BB);
         v->castling = false;
         return v;
     }
@@ -1785,12 +1791,12 @@ namespace {
         v->castlingKingsideFile = FILE_I;
         v->castlingQueensideFile = FILE_E;
         v->castlingRank = RANK_2;
-        v->promotionRegion[WHITE] = Rank9BB | Rank10BB;
-        v->promotionRegion[BLACK] = Rank2BB | Rank1BB;
-        v->promotionPieceTypes[WHITE] = piece_set(CUSTOM_PIECE_2) | CUSTOM_PIECE_1 | QUEEN | ROOK | BISHOP | KNIGHT;
-        v->promotionPieceTypes[BLACK] = piece_set(CUSTOM_PIECE_2) | CUSTOM_PIECE_1 | QUEEN | ROOK | BISHOP | KNIGHT;
-        v->doubleStepRegion[WHITE] = Rank3BB;
-        v->doubleStepRegion[BLACK] = Rank8BB;
+        v->promotionRegion.set_color(WHITE, Rank9BB | Rank10BB);
+        v->promotionRegion.set_color(BLACK, Rank2BB | Rank1BB);
+        v->promotionPieceTypes.set_color(WHITE, piece_set(CUSTOM_PIECE_2) | CUSTOM_PIECE_1 | QUEEN | ROOK | BISHOP | KNIGHT);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(CUSTOM_PIECE_2) | CUSTOM_PIECE_1 | QUEEN | ROOK | BISHOP | KNIGHT);
+        v->doubleStepRegion.set_color(WHITE, Rank3BB);
+        v->doubleStepRegion.set_color(BLACK, Rank8BB);
         return v;
     }
 #ifdef VERY_LARGE_BOARDS
@@ -1809,14 +1815,14 @@ namespace {
         // 12x12 board: White promotes on the top two ranks (11-12) and
         // Black pawns start on rank 10, so their double/triple step region
         // is Rank10 (not the 10-rank Omicron values).
-        v->promotionRegion[WHITE] = Rank11BB | Rank12BB;
-        v->promotionRegion[BLACK] = Rank2BB | Rank1BB;
-        v->promotionPieceTypes[WHITE] = piece_set(CUSTOM_PIECE_2) | CUSTOM_PIECE_1 | QUEEN | ROOK | BISHOP | KNIGHT;
-        v->promotionPieceTypes[BLACK] = v->promotionPieceTypes[WHITE];
-        v->doubleStepRegion[WHITE] = Rank3BB;
-        v->doubleStepRegion[BLACK] = Rank10BB;
-        v->tripleStepRegion[WHITE] = Rank3BB;
-        v->tripleStepRegion[BLACK] = Rank10BB;
+        v->promotionRegion.set_color(WHITE, Rank11BB | Rank12BB);
+        v->promotionRegion.set_color(BLACK, Rank2BB | Rank1BB);
+        v->promotionPieceTypes.set_color(WHITE, piece_set(CUSTOM_PIECE_2) | CUSTOM_PIECE_1 | QUEEN | ROOK | BISHOP | KNIGHT);
+        v->promotionPieceTypes.set_color(BLACK, v->promotionPieceTypes[WHITE]);
+        v->doubleStepRegion.set_color(WHITE, Rank3BB);
+        v->doubleStepRegion.set_color(BLACK, Rank10BB);
+        v->tripleStepRegion.set_color(WHITE, Rank3BB);
+        v->tripleStepRegion.set_color(BLACK, Rank10BB);
         return v;
     }
 #endif
@@ -1827,10 +1833,10 @@ namespace {
         v->maxRank = RANK_10;
         v->maxFile = FILE_J;
         v->startFen = "****qk****/**rnbbnr**/*pppppppp*/*8*/10/10/*8*/*PPPPPPPP*/**RNBBNR**/****QK**** w - - 0 1";
-        v->promotionRegion[WHITE] = make_bitboard(SQ_A6, SQ_B8, SQ_C9, SQ_D9, SQ_E10, SQ_F10, SQ_G9, SQ_H9, SQ_I8, SQ_J6);
-        v->promotionRegion[BLACK] = make_bitboard(SQ_A5, SQ_B3, SQ_C2, SQ_D2, SQ_E1, SQ_F1, SQ_G2, SQ_H2, SQ_I3, SQ_J5);
-        v->doubleStepRegion[WHITE] = Rank3BB;
-        v->doubleStepRegion[BLACK] = Rank8BB;
+        v->promotionRegion.set_color(WHITE, make_bitboard(SQ_A6, SQ_B8, SQ_C9, SQ_D9, SQ_E10, SQ_F10, SQ_G9, SQ_H9, SQ_I8, SQ_J6));
+        v->promotionRegion.set_color(BLACK, make_bitboard(SQ_A5, SQ_B3, SQ_C2, SQ_D2, SQ_E1, SQ_F1, SQ_G2, SQ_H2, SQ_I3, SQ_J5));
+        v->doubleStepRegion.set_color(WHITE, Rank3BB);
+        v->doubleStepRegion.set_color(BLACK, Rank8BB);
         v->castling = false;
         return v;
     }
@@ -1846,15 +1852,17 @@ namespace {
         v->add_piece(CUSTOM_PIECE_2, 'n', "NN"); // nightrider
         v->add_piece(CUSTOM_PIECE_3, 'e', "NNQ"); // elephant
         v->startFen = "qwfrbbnk/pssppssp/1pp2pp1/8/8/8/8/1PP2PP1/PSSPPSSP/KNBBRFWQ w - - 0 1";
-        v->mainPromotionPawnType[WHITE] = v->mainPromotionPawnType[BLACK] = PAWN;
-        v->promotionPawnTypes[WHITE] = v->promotionPawnTypes[BLACK] = piece_set(PAWN) | piece_set(CUSTOM_PIECE_1);
-        v->promotionPieceTypes[WHITE] = piece_set(QUEEN) | CHANCELLOR | ARCHBISHOP | ROOK | BISHOP;
-        v->promotionPieceTypes[BLACK] = piece_set(QUEEN) | CHANCELLOR | ARCHBISHOP | ROOK | BISHOP;
+        v->mainPromotionPawnType.set_color(WHITE, PAWN);
+        v->mainPromotionPawnType.set_color(BLACK, PAWN);
+        v->promotionPawnTypes.set_color(WHITE, piece_set(PAWN) | piece_set(CUSTOM_PIECE_1));
+        v->promotionPawnTypes.set_color(BLACK, piece_set(PAWN) | piece_set(CUSTOM_PIECE_1));
+        v->promotionPieceTypes.set_color(WHITE, piece_set(QUEEN) | CHANCELLOR | ARCHBISHOP | ROOK | BISHOP);
+        v->promotionPieceTypes.set_color(BLACK, piece_set(QUEEN) | CHANCELLOR | ARCHBISHOP | ROOK | BISHOP);
         v->promotedPieceType[PAWN] = CUSTOM_PIECE_3;
-        v->promotionRegion[WHITE] = Rank10BB;
-        v->promotionRegion[BLACK] = Rank1BB;
-        v->doubleStepRegion[WHITE] = Rank2BB | make_bitboard(SQ_B3, SQ_C3, SQ_F3, SQ_G3);
-        v->doubleStepRegion[BLACK] = Rank9BB | make_bitboard(SQ_B8, SQ_C8, SQ_F8, SQ_G8);
+        v->promotionRegion.set_color(WHITE, Rank10BB);
+        v->promotionRegion.set_color(BLACK, Rank1BB);
+        v->doubleStepRegion.set_color(WHITE, Rank2BB | make_bitboard(SQ_B3, SQ_C3, SQ_F3, SQ_G3));
+        v->doubleStepRegion.set_color(BLACK, Rank9BB | make_bitboard(SQ_B8, SQ_C8, SQ_F8, SQ_G8));
         v->enPassantTypes = piece_set(PAWN);
         v->nMoveRuleTypes = piece_set(PAWN) | piece_set(CUSTOM_PIECE_1);
         v->castling = false;
@@ -1871,17 +1879,17 @@ namespace {
         v->add_piece(FERS_ALFIL, 'e');
         v->add_piece(CANNON, 'c');
         v->startFen = "c8c/ernbqkbnre/pppppppppp/10/10/10/10/PPPPPPPPPP/ERNBQKBNRE/C8C w KQkq - 0 1";
-        v->promotionPieceTypes[WHITE] = piece_set(QUEEN) | ROOK | BISHOP | KNIGHT | CANNON | FERS_ALFIL ;
-        v->promotionPieceTypes[BLACK] = piece_set(QUEEN) | ROOK | BISHOP | KNIGHT | CANNON | FERS_ALFIL ;
-        v->promotionRegion[WHITE] = Rank10BB;
-        v->promotionRegion[BLACK] = Rank1BB;
+        v->promotionPieceTypes.set_color(WHITE, piece_set(QUEEN) | ROOK | BISHOP | KNIGHT | CANNON | FERS_ALFIL );
+        v->promotionPieceTypes.set_color(BLACK, piece_set(QUEEN) | ROOK | BISHOP | KNIGHT | CANNON | FERS_ALFIL );
+        v->promotionRegion.set_color(WHITE, Rank10BB);
+        v->promotionRegion.set_color(BLACK, Rank1BB);
         v->castlingKingsideFile = FILE_H;
         v->castlingQueensideFile = FILE_D;
         v->castlingRookKingsideFile = FILE_I;
         v->castlingRookQueensideFile = FILE_B;
         v->castlingRank = RANK_2;
-        v->doubleStepRegion[WHITE] = Rank3BB;
-        v->doubleStepRegion[BLACK] = Rank8BB;
+        v->doubleStepRegion.set_color(WHITE, Rank3BB);
+        v->doubleStepRegion.set_color(BLACK, Rank8BB);
         return v;
     }
     // Clobber 10x10
@@ -1964,8 +1972,8 @@ namespace {
         v->twoBoards = true;
         v->pieceDrops = true;
         v->dropChecks = false;
-        v->dropRegion[WHITE] = v->mobilityRegion[WHITE][ELEPHANT];
-        v->dropRegion[BLACK] = v->mobilityRegion[BLACK][ELEPHANT];
+        v->dropRegion.set_color(WHITE, v->mobilityRegion[WHITE][ELEPHANT]);
+        v->dropRegion.set_color(BLACK, v->mobilityRegion[BLACK][ELEPHANT]);
         v->mobilityRegion[WHITE][FERS] = make_bitboard(SQ_D1, SQ_F1, SQ_E2, SQ_D3, SQ_F3);
         v->mobilityRegion[BLACK][FERS] = make_bitboard(SQ_D8, SQ_F8, SQ_E9, SQ_D10, SQ_F10);
         v->mobilityRegion[WHITE][ELEPHANT] = make_bitboard(SQ_C1, SQ_G1, SQ_A3, SQ_E3, SQ_I3, SQ_C5, SQ_G5);
@@ -2213,8 +2221,8 @@ Variant* Variant::conclude() {
     // piece fields to define pseudo-royal behavior.
     if (extinctionPseudoRoyal && !pseudoRoyalTypes)
     {
-        pseudoRoyalTypes = extinctionPieceTypes;
-        pseudoRoyalCount = extinctionPieceCount + 1;
+        pseudoRoyalTypes = extinctionPieceTypes.global_value();
+        pseudoRoyalCount = extinctionPieceCount.global_value() + 1;
     }
 
     twoStepPieceTypes = NO_PIECE_SET;
@@ -2274,8 +2282,8 @@ Variant* Variant::conclude() {
     // Enforce consistency to allow runtime optimizations
     if (!doubleStep)
     {
-        doubleStepRegion[WHITE] = PieceTypeBitboardGroup(Bitboard(0));
-        doubleStepRegion[BLACK] = PieceTypeBitboardGroup(Bitboard(0));
+        doubleStepRegion.set_color(WHITE, PieceTypeBitboardGroup(Bitboard(0)));
+        doubleStepRegion.set_color(BLACK, PieceTypeBitboardGroup(Bitboard(0)));
     }
     if (!doubleStepRegion[WHITE] && !doubleStepRegion[BLACK])
         doubleStep = false;
@@ -2316,7 +2324,7 @@ Variant* Variant::conclude() {
             return selfCaptureTypes.get(c) != NO_PIECE_SET;
         if (selfCapture.has_override(c))
             return selfCapture.get(c);
-        if (selfCaptureTypes != NO_PIECE_SET)
+        if (selfCaptureTypes.global_value() != NO_PIECE_SET)
             return selfCaptureTypes.get(c) != NO_PIECE_SET;
         return selfCapture.get(c);
     };
@@ -2385,10 +2393,10 @@ Variant* Variant::conclude() {
                   && !edgeInsertTypes
                   && !cloneMoveTypes
                   && !rifleCapture
-                  && !selfCapture
-                  && selfCaptureTypes.global == NO_PIECE_SET
-                  && selfCaptureTypes.byColor[WHITE] == NO_PIECE_SET
-                  && selfCaptureTypes.byColor[BLACK] == NO_PIECE_SET
+                  && !selfCapture.get(WHITE)
+                  && !selfCapture.get(BLACK)
+                  && selfCaptureTypes.get(WHITE) == NO_PIECE_SET
+                  && selfCaptureTypes.get(BLACK) == NO_PIECE_SET
                   && captureType == MOVE_OUT
                   && !immobilityIllegal
                   && !forcedJumpContinuation
@@ -2443,7 +2451,7 @@ Variant* Variant::conclude() {
 
     // Initialize calculated NNUE properties
     nnueKing =  pieceTypes & KING ? KING
-              : extinctionPieceCount == 0 && (extinctionPieceTypes & COMMONER) ? COMMONER
+              : extinctionPieceCount.global_value() == 0 && (extinctionPieceTypes.global_value() & COMMONER) ? COMMONER
               : NO_PIECE_TYPE;
     // The nnueKing has to present exactly once and must not change in count
     if (nnueKing != NO_PIECE_TYPE)

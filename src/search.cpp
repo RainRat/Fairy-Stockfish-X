@@ -385,10 +385,23 @@ void MainThread::search() {
   }
 
   SyncCout out;
-  out << "bestmove " << UCI::move(rootPos, bestThread->rootMoves[0].pv[0]);
+  Move bestMove = bestThread->rootMoves[0].pv[0];
+  out << "bestmove " << UCI::move(rootPos, bestMove);
 
   if (bestThread->rootMoves[0].pv.size() > 1)
-      out << " ponder " << UCI::move(rootPos, bestThread->rootMoves[0].pv[1]);
+  {
+      Move ponderMove = bestThread->rootMoves[0].pv[1];
+      if (bestMove != MOVE_NONE && bestMove != MOVE_NULL
+          && rootPos.pseudo_legal(bestMove) && rootPos.legal(bestMove))
+      {
+          StateInfo st;
+          rootPos.do_move(bestMove, st, false);
+          out << " ponder " << UCI::move(rootPos, ponderMove);
+          rootPos.undo_move(bestMove);
+      }
+      else
+          out << " ponder " << UCI::move(rootPos, ponderMove);
+  }
 
   out << sync_endl;
 }
@@ -2291,10 +2304,37 @@ void MainThread::check_time() {
 }
 
 
+namespace {
+
+void format_pv_moves(std::stringstream& ss, Position& pos, const std::vector<Move>& pv) {
+  std::vector<StateInfo> states(pv.size());
+  std::vector<Move> applied;
+  applied.reserve(pv.size());
+  bool canAdvance = true;
+
+  for (Move m : pv)
+  {
+      ss << " " << UCI::move(pos, m);
+      if (canAdvance && m != MOVE_NONE && m != MOVE_NULL
+          && pos.pseudo_legal(m) && pos.legal(m))
+      {
+          pos.do_move(m, states[applied.size()], false);
+          applied.push_back(m);
+      }
+      else
+          canAdvance = false;
+  }
+
+  for (auto it = applied.rbegin(); it != applied.rend(); ++it)
+      pos.undo_move(*it);
+}
+
+} // namespace
+
 /// UCI::pv() formats PV information according to the UCI protocol. UCI requires
 /// that all (if any) unsearched PV lines are sent using a previous search score.
 
-string UCI::pv(const Position& pos, Depth depth, Value alpha, Value beta) {
+string UCI::pv(Position& pos, Depth depth, Value alpha, Value beta) {
 
   std::stringstream ss;
   TimePoint elapsed = Time.elapsed() + 1;
@@ -2335,8 +2375,7 @@ string UCI::pv(const Position& pos, Depth depth, Value alpha, Value beta) {
 
           // Do not print PVs with virtual drops in bughouse variants
           if (!pos.two_boards())
-              for (Move m : rootMoves[i].pv)
-                  ss << " " << UCI::move(pos, m);
+              format_pv_moves(ss, pos, rootMoves[i].pv);
       }
       else
       {
@@ -2362,8 +2401,7 @@ string UCI::pv(const Position& pos, Depth depth, Value alpha, Value beta) {
          << " time "     << elapsed
          << " pv";
 
-      for (Move m : rootMoves[i].pv)
-          ss << " " << UCI::move(pos, m);
+      format_pv_moves(ss, pos, rootMoves[i].pv);
       }
   }
 
