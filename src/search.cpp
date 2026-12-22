@@ -162,6 +162,15 @@ namespace {
   void update_quiet_stats(const Position& pos, Stack* ss, Move move, int bonus, int depth);
   void update_all_stats(const Position& pos, Stack* ss, Move bestMove, Value bestValue, Value beta, Square prevSq,
                         Move* quietsSearched, int quietCount, Move* capturesSearched, int captureCount, Depth depth);
+  bool advance_pv_move(Position& pos, StateInfo& st, Move m) {
+    if (m == MOVE_NONE || m == MOVE_NULL
+        || !pos.pseudo_legal(m) || !pos.legal(m))
+        return false;
+
+    pos.do_move(m, st, false);
+    return true;
+  }
+
   void idle_wait() {
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
   }
@@ -391,11 +400,9 @@ void MainThread::search() {
   if (bestThread->rootMoves[0].pv.size() > 1)
   {
       Move ponderMove = bestThread->rootMoves[0].pv[1];
-      if (bestMove != MOVE_NONE && bestMove != MOVE_NULL
-          && rootPos.pseudo_legal(bestMove) && rootPos.legal(bestMove))
+      StateInfo st;
+      if (advance_pv_move(rootPos, st, bestMove))
       {
-          StateInfo st;
-          rootPos.do_move(bestMove, st, false);
           out << " ponder " << UCI::move(rootPos, ponderMove);
           rootPos.undo_move(bestMove);
       }
@@ -2306,27 +2313,22 @@ void MainThread::check_time() {
 
 namespace {
 
-void format_pv_moves(std::stringstream& ss, Position& pos, const std::vector<Move>& pv) {
-  std::vector<StateInfo> states(pv.size());
-  std::vector<Move> applied;
-  applied.reserve(pv.size());
+void format_pv_moves(std::stringstream& ss, Position& pos, const std::vector<Move>& pv,
+                     std::vector<StateInfo>& states) {
+  size_t appliedCount = 0;
   bool canAdvance = true;
 
   for (Move m : pv)
   {
       ss << " " << UCI::move(pos, m);
-      if (canAdvance && m != MOVE_NONE && m != MOVE_NULL
-          && pos.pseudo_legal(m) && pos.legal(m))
-      {
-          pos.do_move(m, states[applied.size()], false);
-          applied.push_back(m);
-      }
+      if (canAdvance && advance_pv_move(pos, states[appliedCount], m))
+          ++appliedCount;
       else
           canAdvance = false;
   }
 
-  for (auto it = applied.rbegin(); it != applied.rend(); ++it)
-      pos.undo_move(*it);
+  while (appliedCount)
+      pos.undo_move(pv[--appliedCount]);
 }
 
 } // namespace
@@ -2343,6 +2345,11 @@ string UCI::pv(Position& pos, Depth depth, Value alpha, Value beta) {
   size_t multiPV = std::min((size_t)Options["MultiPV"], rootMoves.size());
   uint64_t nodesSearched = Threads.nodes_searched();
   uint64_t tbHits = Threads.tb_hits() + (TB::RootInTB ? rootMoves.size() : 0);
+
+  size_t maxPvLength = 0;
+  for (size_t i = 0; i < multiPV; ++i)
+      maxPvLength = std::max(maxPvLength, rootMoves[i].pv.size());
+  std::vector<StateInfo> pvStates(maxPvLength);
 
   for (size_t i = 0; i < multiPV; ++i)
   {
@@ -2375,7 +2382,7 @@ string UCI::pv(Position& pos, Depth depth, Value alpha, Value beta) {
 
           // Do not print PVs with virtual drops in bughouse variants
           if (!pos.two_boards())
-              format_pv_moves(ss, pos, rootMoves[i].pv);
+              format_pv_moves(ss, pos, rootMoves[i].pv, pvStates);
       }
       else
       {
@@ -2401,7 +2408,7 @@ string UCI::pv(Position& pos, Depth depth, Value alpha, Value beta) {
          << " time "     << elapsed
          << " pv";
 
-      format_pv_moves(ss, pos, rootMoves[i].pv);
+      format_pv_moves(ss, pos, rootMoves[i].pv, pvStates);
       }
   }
 
