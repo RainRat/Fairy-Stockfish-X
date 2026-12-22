@@ -6,7 +6,14 @@
 
 extern "C" {
 using fsf_board = void*;
+typedef enum fsf_error_code {
+    FSF_ERROR_NONE = 0,
+    FSF_ERROR_INVALID_ARGUMENT = 1,
+    FSF_ERROR_OOM = 2,
+    FSF_ERROR_INTERNAL = 3
+} fsf_error_code;
 void fsf_init();
+fsf_error_code fsf_last_error_code();
 int fsf_try_load_variant_config(const char* content);
 fsf_board fsf_new_board(const char* variant, const char* fen, bool is960);
 void fsf_free_board(fsf_board board);
@@ -204,8 +211,17 @@ int main() {
         bool capture = true;
         check(fsf_try_is_capture(board, "e2e4", &capture) && !capture,
               "try_is_capture did not distinguish a valid quiet move");
-        check(!fsf_try_is_capture(board, "bad", &capture),
+        check(fsf_last_error_code() == FSF_ERROR_NONE,
+              "successful DLL call did not clear the error code");
+        check(!fsf_try_is_capture(board, "e2e4", nullptr)
+                  && fsf_last_error_code() == FSF_ERROR_INVALID_ARGUMENT,
+              "null result pointer did not report FSF_ERROR_INVALID_ARGUMENT");
+        check(!fsf_try_is_capture(board, "bad", &capture)
+                  && fsf_last_error_code() == FSF_ERROR_NONE,
               "try_is_capture accepted a malformed move");
+        check(!fsf_try_set_option_bool(nullptr, true)
+                  && fsf_last_error_code() == FSF_ERROR_INVALID_ARGUMENT,
+              "null option name did not report FSF_ERROR_INVALID_ARGUMENT");
         int applied = -1;
         check(!fsf_try_push_moves(board, "e2e4 bad g1f3", &applied) && applied == 1
                   && take_string(fsf_fen(board, false, 0))

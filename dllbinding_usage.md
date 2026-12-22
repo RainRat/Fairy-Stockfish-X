@@ -50,6 +50,41 @@ Key exported functions (see `src/ffishdll.cpp`):
 
 The library allocates all returned `const char*` strings on the heap. Free them with `fsf_free()`.
 
+## Errors and lifecycle
+C++ exceptions never cross the C ABI. Every exported call catches allocation
+and internal failures and returns its documented sentinel (`nullptr`, `false`,
+`0`, or an empty/error result). Functions returning `const char*` return
+`nullptr` on binding failure; `fsf_free(nullptr)` is safe. Existing input
+validation sentinels and FEN validation codes are unchanged.
+
+Query the last error with an allocation-free, thread-local call:
+```c
+typedef enum fsf_error_code {
+  FSF_ERROR_NONE = 0,
+  FSF_ERROR_INVALID_ARGUMENT = 1,
+  FSF_ERROR_OOM = 2,
+  FSF_ERROR_INTERNAL = 3
+} fsf_error_code;
+
+fsf_error_code fsf_last_error_code(void);
+```
+Every entry point resets the thread-local code at entry. Malformed inputs
+continue to use their existing return conventions; `FSF_ERROR_INVALID_ARGUMENT`
+is used for explicit null-pointer contract violations (such as a required
+result pointer passed as `NULL`), while `FSF_ERROR_OOM` and
+`FSF_ERROR_INTERNAL` report binding/engine failures. `fsf_last_error_code()`
+does not reset it.
+
+`fsf_init()` is idempotent. Initialization failure is sticky: once it fails
+with OOM or an internal error, later calls report the same failure instead of
+retrying with partially initialized global state. If a state-mutating call
+reports `FSF_ERROR_OOM` or `FSF_ERROR_INTERNAL`, treat that board as invalid
+and free it rather than continuing from its state; configuration/variant
+loading failures may leave process-global state partially updated, so discard
+the process state rather than relying on recovery. The DLL has no separate
+shutdown call: free all boards before unloading the library, and do not unload
+while another thread is using the API.
+
 Legacy batch-push functions stop at the first invalid move and keep the valid
 prefix, but do not report how many moves were applied. The `fsf_try_push_*`
 forms return `true` only when every move was accepted and write the applied

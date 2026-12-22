@@ -4,11 +4,15 @@
 */
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <deque>
+#include <exception>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -30,9 +34,60 @@
 
 using namespace Stockfish;
 
+typedef void* fsf_board;
+
+typedef enum fsf_error_code {
+  FSF_ERROR_NONE = 0,
+  FSF_ERROR_INVALID_ARGUMENT = 1,
+  FSF_ERROR_OOM = 2,
+  FSF_ERROR_INTERNAL = 3
+} fsf_error_code;
+
 namespace {
 
 constexpr const char* DELIM = " ";
+
+thread_local fsf_error_code last_error_code = FSF_ERROR_NONE;
+
+template <typename T>
+T error_fallback();
+template <>
+const char* error_fallback<const char*>() { return nullptr; }
+template <>
+bool error_fallback<bool>() { return false; }
+template <>
+int error_fallback<int>() { return 0; }
+template <>
+fsf_board error_fallback<fsf_board>() { return nullptr; }
+
+template <typename T, typename Fn>
+T call_fsf(Fn&& fn) noexcept {
+  last_error_code = FSF_ERROR_NONE;
+  try {
+    return fn();
+  } catch (const std::bad_alloc&) {
+    last_error_code = FSF_ERROR_OOM;
+  } catch (const std::exception&) {
+    last_error_code = FSF_ERROR_INTERNAL;
+  } catch (...) {
+    last_error_code = FSF_ERROR_INTERNAL;
+  }
+  return error_fallback<T>();
+}
+
+template <typename Fn>
+void call_fsf_void(Fn&& fn) noexcept {
+  last_error_code = FSF_ERROR_NONE;
+  try {
+    fn();
+  } catch (const std::bad_alloc&) {
+    last_error_code = FSF_ERROR_OOM;
+  } catch (const std::exception&) {
+    last_error_code = FSF_ERROR_INTERNAL;
+  } catch (...) {
+    last_error_code = FSF_ERROR_INTERNAL;
+  }
+}
 
 void initialize_stockfish() {
   pieceMap.init();
@@ -44,6 +99,7 @@ void initialize_stockfish() {
 }
 
 std::once_flag stockfish_init_flag;
+std::atomic<fsf_error_code> init_error{FSF_ERROR_NONE};
 // Process-wide lock for global variant state (piece maps, attack tables,
 // variant registry). Every public Board method holds it for its whole body
 // so a table refresh and the consumption of those tables are atomic against
@@ -54,7 +110,20 @@ std::once_flag stockfish_init_flag;
 std::recursive_mutex variant_state_mutex;
 
 inline void ensure_stockfish_initialized() {
-  std::call_once(stockfish_init_flag, []() { initialize_stockfish(); });
+  const fsf_error_code previous = init_error.load(std::memory_order_acquire);
+  if (previous == FSF_ERROR_OOM)
+    throw std::bad_alloc();
+  if (previous != FSF_ERROR_NONE)
+    throw std::runtime_error("Fairy-Stockfish DLL initialization failed");
+  try {
+    std::call_once(stockfish_init_flag, []() { initialize_stockfish(); });
+  } catch (const std::bad_alloc&) {
+    init_error.store(FSF_ERROR_OOM, std::memory_order_release);
+    throw;
+  } catch (...) {
+    init_error.store(FSF_ERROR_INTERNAL, std::memory_order_release);
+    throw;
+  }
 }
 
 inline void save_pop_back(std::string& s) {
@@ -673,145 +742,307 @@ int validate_position(std::string fen, std::string uciVariant, std::string uciMo
 
 extern "C" {
 
-typedef void* fsf_board;
-
 FSF_API void fsf_init() {
-  ensure_stockfish_initialized();
+  call_fsf_void([&]() {
+    ensure_stockfish_initialized();
+  });
+}
+
+FSF_API fsf_error_code fsf_last_error_code() {
+  return last_error_code;
 }
 
 FSF_API fsf_board fsf_new_board(const char* variant, const char* fen, bool is960) {
+  return call_fsf<fsf_board>([&]() -> fsf_board {
   auto* board = new Board(variant ? variant : "chess", fen ? fen : "", is960);
   if (board->valid())
     return board;
   delete board;
   return nullptr;
+  });
 }
 
-FSF_API void fsf_free_board(fsf_board b) { delete static_cast<Board*>(b); }
+FSF_API void fsf_free_board(fsf_board b) {
+  call_fsf_void([&]() { delete static_cast<Board*>(b);
+  });
+}
 
-FSF_API const char* fsf_legal_moves(fsf_board b) { return to_cstr(b ? static_cast<Board*>(b)->legal_moves() : ""); }
-FSF_API const char* fsf_legal_moves_san(fsf_board b) { return to_cstr(b ? static_cast<Board*>(b)->legal_moves_san() : ""); }
-FSF_API int fsf_number_legal_moves(fsf_board b) { return b ? static_cast<Board*>(b)->number_legal_moves() : 0; }
+FSF_API const char* fsf_legal_moves(fsf_board b) {
+  return call_fsf<const char*>([&]() -> const char* { return to_cstr(b ? static_cast<Board*>(b)->legal_moves() : "");
+  });
+}
+FSF_API const char* fsf_legal_moves_san(fsf_board b) {
+  return call_fsf<const char*>([&]() -> const char* { return to_cstr(b ? static_cast<Board*>(b)->legal_moves_san() : "");
+  });
+}
+FSF_API int fsf_number_legal_moves(fsf_board b) {
+  return call_fsf<int>([&]() -> int { return b ? static_cast<Board*>(b)->number_legal_moves() : 0;
+  });
+}
 
-FSF_API bool fsf_push(fsf_board b, const char* uci) { return b && static_cast<Board*>(b)->push(uci ? uci : ""); }
+FSF_API bool fsf_push(fsf_board b, const char* uci) {
+  return call_fsf<bool>([&]() -> bool { return b && static_cast<Board*>(b)->push(uci ? uci : "");
+  });
+}
 FSF_API bool fsf_push_san(fsf_board b, const char* san, int notation) {
+  return call_fsf<bool>([&]() -> bool {
   return b && static_cast<Board*>(b)->push_san(san ? san : "", to_notation(notation));
+  });
 }
-FSF_API void fsf_pop(fsf_board b) { if (b) (void)static_cast<Board*>(b)->pop(); }
-FSF_API void fsf_reset(fsf_board b) { if (b) static_cast<Board*>(b)->reset(); }
+FSF_API void fsf_pop(fsf_board b) {
+  call_fsf_void([&]() { if (b) (void)static_cast<Board*>(b)->pop();
+  });
+}
+FSF_API void fsf_reset(fsf_board b) {
+  call_fsf_void([&]() { if (b) static_cast<Board*>(b)->reset();
+  });
+}
 
 FSF_API const char* fsf_fen(fsf_board b, bool showPromoted, int countStarted) {
+  return call_fsf<const char*>([&]() -> const char* {
   return to_cstr(b ? static_cast<Board*>(b)->fen(showPromoted, countStarted) : "");
+  });
 }
 
 FSF_API bool fsf_set_fen(fsf_board b, const char* fen) {
+  return call_fsf<bool>([&]() -> bool {
   return b && static_cast<Board*>(b)->set_fen(fen ? fen : "");
+  });
 }
 
 FSF_API const char* fsf_san_move(fsf_board b, const char* uciMove, int notation) {
+  return call_fsf<const char*>([&]() -> const char* {
   return to_cstr(b ? static_cast<Board*>(b)->san_move(uciMove ? uciMove : "", to_notation(notation)) : "");
+  });
 }
 
 FSF_API const char* fsf_variation_san(fsf_board b, const char* uciMoves, int notation, bool moveNumbers) {
+  return call_fsf<const char*>([&]() -> const char* {
   return to_cstr(b ? static_cast<Board*>(b)->variation_san(uciMoves ? uciMoves : "", to_notation(notation), moveNumbers) : "");
+  });
 }
 
-FSF_API bool fsf_turn(fsf_board b) { return b && static_cast<Board*>(b)->turn(); }
-FSF_API int fsf_fullmove_number(fsf_board b) { return b ? static_cast<Board*>(b)->fullmove_number() : 0; }
-FSF_API int fsf_halfmove_clock(fsf_board b) { return b ? static_cast<Board*>(b)->halfmove_clock() : 0; }
-FSF_API int fsf_game_ply(fsf_board b) { return b ? static_cast<Board*>(b)->game_ply() : 0; }
+FSF_API bool fsf_turn(fsf_board b) {
+  return call_fsf<bool>([&]() -> bool { return b && static_cast<Board*>(b)->turn();
+  });
+}
+FSF_API int fsf_fullmove_number(fsf_board b) {
+  return call_fsf<int>([&]() -> int { return b ? static_cast<Board*>(b)->fullmove_number() : 0;
+  });
+}
+FSF_API int fsf_halfmove_clock(fsf_board b) {
+  return call_fsf<int>([&]() -> int { return b ? static_cast<Board*>(b)->halfmove_clock() : 0;
+  });
+}
+FSF_API int fsf_game_ply(fsf_board b) {
+  return call_fsf<int>([&]() -> int { return b ? static_cast<Board*>(b)->game_ply() : 0;
+  });
+}
 
 FSF_API bool fsf_has_insufficient_material(fsf_board b, bool turnColor) {
+  return call_fsf<bool>([&]() -> bool {
   return b && static_cast<Board*>(b)->has_insufficient_material(turnColor);
+  });
 }
-FSF_API bool fsf_is_insufficient_material(fsf_board b) { return b && static_cast<Board*>(b)->is_insufficient_material(); }
+FSF_API bool fsf_is_insufficient_material(fsf_board b) {
+  return call_fsf<bool>([&]() -> bool { return b && static_cast<Board*>(b)->is_insufficient_material();
+  });
+}
 
-FSF_API bool fsf_is_game_over(fsf_board b, bool claim_draw) { return b && static_cast<Board*>(b)->is_game_over(claim_draw); }
-FSF_API const char* fsf_result(fsf_board b, bool claim_draw) { return to_cstr(b ? static_cast<Board*>(b)->result(claim_draw) : ""); }
+FSF_API bool fsf_is_game_over(fsf_board b, bool claim_draw) {
+  return call_fsf<bool>([&]() -> bool { return b && static_cast<Board*>(b)->is_game_over(claim_draw);
+  });
+}
+FSF_API const char* fsf_result(fsf_board b, bool claim_draw) {
+  return call_fsf<const char*>([&]() -> const char* { return to_cstr(b ? static_cast<Board*>(b)->result(claim_draw) : "");
+  });
+}
 
-FSF_API const char* fsf_checked_pieces(fsf_board b) { return to_cstr(b ? static_cast<Board*>(b)->checked_pieces() : ""); }
-FSF_API const char* fsf_evasion_checked_pieces(fsf_board b) { return to_cstr(b ? static_cast<Board*>(b)->evasion_checked_pieces() : ""); }
-FSF_API bool fsf_is_check(fsf_board b) { return b && static_cast<Board*>(b)->is_check(); }
-FSF_API bool fsf_is_real_check(fsf_board b) { return b && static_cast<Board*>(b)->is_real_check(); }
-FSF_API bool fsf_is_bikjang(fsf_board b) { return b && static_cast<Board*>(b)->is_bikjang(); }
+FSF_API const char* fsf_checked_pieces(fsf_board b) {
+  return call_fsf<const char*>([&]() -> const char* { return to_cstr(b ? static_cast<Board*>(b)->checked_pieces() : "");
+  });
+}
+FSF_API const char* fsf_evasion_checked_pieces(fsf_board b) {
+  return call_fsf<const char*>([&]() -> const char* { return to_cstr(b ? static_cast<Board*>(b)->evasion_checked_pieces() : "");
+  });
+}
+FSF_API bool fsf_is_check(fsf_board b) {
+  return call_fsf<bool>([&]() -> bool { return b && static_cast<Board*>(b)->is_check();
+  });
+}
+FSF_API bool fsf_is_real_check(fsf_board b) {
+  return call_fsf<bool>([&]() -> bool { return b && static_cast<Board*>(b)->is_real_check();
+  });
+}
+FSF_API bool fsf_is_bikjang(fsf_board b) {
+  return call_fsf<bool>([&]() -> bool { return b && static_cast<Board*>(b)->is_bikjang();
+  });
+}
 FSF_API bool fsf_is_capture(fsf_board b, const char* uciMove) {
+  return call_fsf<bool>([&]() -> bool {
   return b && static_cast<Board*>(b)->is_capture(uciMove ? uciMove : "");
+  });
 }
 FSF_API bool fsf_try_is_capture(fsf_board b, const char* uciMove, bool* result) {
-  if (!result)
-    return false;
-  *result = false;
-  return b && static_cast<Board*>(b)->try_is_capture(uciMove ? uciMove : "", *result);
+  return call_fsf<bool>([&]() -> bool {
+    if (!result)
+    {
+      last_error_code = FSF_ERROR_INVALID_ARGUMENT;
+      return false;
+    }
+    *result = false;
+    return b && static_cast<Board*>(b)->try_is_capture(uciMove ? uciMove : "", *result);
+  });
 }
 
-FSF_API const char* fsf_move_stack(fsf_board b) { return to_cstr(b ? static_cast<Board*>(b)->move_stack() : ""); }
-FSF_API void fsf_push_moves(fsf_board b, const char* uciMoves) { if (b) static_cast<Board*>(b)->push_moves(uciMoves ? uciMoves : ""); }
+FSF_API const char* fsf_move_stack(fsf_board b) {
+  return call_fsf<const char*>([&]() -> const char* { return to_cstr(b ? static_cast<Board*>(b)->move_stack() : "");
+  });
+}
+FSF_API void fsf_push_moves(fsf_board b, const char* uciMoves) {
+  call_fsf_void([&]() { if (b) static_cast<Board*>(b)->push_moves(uciMoves ? uciMoves : "");
+  });
+}
 FSF_API void fsf_push_san_moves(fsf_board b, const char* sanMoves, int notation) {
+  call_fsf_void([&]() {
   if (b) static_cast<Board*>(b)->push_san_moves(sanMoves ? sanMoves : "", to_notation(notation));
+  });
 }
 FSF_API bool fsf_try_push_moves(fsf_board b, const char* uciMoves, int* applied) {
-  if (!applied)
-    return false;
-  *applied = 0;
-  return b && static_cast<Board*>(b)->push_moves_checked(uciMoves ? uciMoves : "", *applied);
+  return call_fsf<bool>([&]() -> bool {
+    if (!applied)
+    {
+      last_error_code = FSF_ERROR_INVALID_ARGUMENT;
+      return false;
+    }
+    *applied = 0;
+    return b && static_cast<Board*>(b)->push_moves_checked(uciMoves ? uciMoves : "", *applied);
+  });
 }
 FSF_API bool fsf_try_push_san_moves(fsf_board b, const char* sanMoves, int notation, int* applied) {
-  if (!applied)
-    return false;
-  *applied = 0;
-  return b && static_cast<Board*>(b)->push_san_moves_checked(sanMoves ? sanMoves : "", to_notation(notation), *applied);
+  return call_fsf<bool>([&]() -> bool {
+    if (!applied)
+    {
+      last_error_code = FSF_ERROR_INVALID_ARGUMENT;
+      return false;
+    }
+    *applied = 0;
+    return b && static_cast<Board*>(b)->push_san_moves_checked(sanMoves ? sanMoves : "", to_notation(notation), *applied);
+  });
 }
 
-FSF_API const char* fsf_pocket(fsf_board b, bool color) { return to_cstr(b ? static_cast<Board*>(b)->pocket(color) : ""); }
-FSF_API const char* fsf_board_string(fsf_board b) { return to_cstr(b ? static_cast<Board*>(b)->to_string() : ""); }
-FSF_API const char* fsf_board_verbose_string(fsf_board b) { return to_cstr(b ? static_cast<Board*>(b)->to_verbose_string() : ""); }
-FSF_API const char* fsf_board_variant(fsf_board b) { return to_cstr(b ? static_cast<Board*>(b)->variant() : ""); }
+FSF_API const char* fsf_pocket(fsf_board b, bool color) {
+  return call_fsf<const char*>([&]() -> const char* { return to_cstr(b ? static_cast<Board*>(b)->pocket(color) : "");
+  });
+}
+FSF_API const char* fsf_board_string(fsf_board b) {
+  return call_fsf<const char*>([&]() -> const char* { return to_cstr(b ? static_cast<Board*>(b)->to_string() : "");
+  });
+}
+FSF_API const char* fsf_board_verbose_string(fsf_board b) {
+  return call_fsf<const char*>([&]() -> const char* { return to_cstr(b ? static_cast<Board*>(b)->to_verbose_string() : "");
+  });
+}
+FSF_API const char* fsf_board_variant(fsf_board b) {
+  return call_fsf<const char*>([&]() -> const char* { return to_cstr(b ? static_cast<Board*>(b)->variant() : "");
+  });
+}
 
-FSF_API const char* fsf_available_variants() { return to_cstr(ffish::available_variants()); }
+FSF_API const char* fsf_available_variants() {
+  return call_fsf<const char*>([&]() -> const char* { return to_cstr(ffish::available_variants());
+  });
+}
 FSF_API const char* fsf_variant_info(const char* variant) {
+  return call_fsf<const char*>([&]() -> const char* {
   ensure_stockfish_initialized();
   std::lock_guard<std::recursive_mutex> lock(variant_state_mutex);
   return to_cstr(variant_info_json(variant ? variant : ""));
+  });
 }
 FSF_API void fsf_load_variant_config(const char* content) {
+  call_fsf_void([&]() {
   ffish::load_variant_config(content ? content : "");
+  });
 }
 FSF_API int fsf_try_load_variant_config(const char* content) {
+  return call_fsf<int>([&]() -> int {
   return ffish::try_load_variant_config(content ? content : "");
+  });
 }
 FSF_API int fsf_validate_fen(const char* fen, const char* variant, bool is960) {
+  return call_fsf<int>([&]() -> int {
   return ffish::validate_fen(fen ? fen : "", variant ? variant : "chess", is960);
+  });
 }
 FSF_API int fsf_validate_position(const char* fen, const char* variant, bool is960, const char* uciMoves) {
+  return call_fsf<int>([&]() -> int {
   return ffish::validate_position(fen ? fen : "", variant ? variant : "chess", uciMoves ? uciMoves : "", is960);
+  });
 }
 FSF_API const char* fsf_starting_fen(const char* variant) {
+  return call_fsf<const char*>([&]() -> const char* {
   return to_cstr(ffish::starting_fen(variant ? variant : "chess"));
+  });
 }
 FSF_API bool fsf_captures_to_hand(const char* variant) {
+  return call_fsf<bool>([&]() -> bool {
   return ffish::captures_to_hand(variant ? variant : "chess");
+  });
 }
 
-FSF_API const char* fsf_info() { return to_cstr(ffish::info()); }
+FSF_API const char* fsf_info() {
+  return call_fsf<const char*>([&]() -> const char* { return to_cstr(ffish::info());
+  });
+}
 FSF_API void fsf_set_option_str(const char* name, const char* value) {
+  call_fsf_void([&]() {
   if (name && value) ffish::set_option<std::string>(name, value);
+  });
 }
 FSF_API void fsf_set_option_int(const char* name, int value) {
+  call_fsf_void([&]() {
   if (name) ffish::set_option<int>(name, value);
+  });
 }
 FSF_API void fsf_set_option_bool(const char* name, bool value) {
+  call_fsf_void([&]() {
   if (name) ffish::set_option<bool>(name, value);
+  });
 }
 FSF_API bool fsf_try_set_option_str(const char* name, const char* value) {
-  return name && value && ffish::set_option<std::string>(name, value);
+  return call_fsf<bool>([&]() -> bool {
+    if (!name || !value)
+    {
+      last_error_code = FSF_ERROR_INVALID_ARGUMENT;
+      return false;
+    }
+    return ffish::set_option<std::string>(name, value);
+  });
 }
 FSF_API bool fsf_try_set_option_int(const char* name, int value) {
-  return name && ffish::set_option<int>(name, value);
+  return call_fsf<bool>([&]() -> bool {
+    if (!name)
+    {
+      last_error_code = FSF_ERROR_INVALID_ARGUMENT;
+      return false;
+    }
+    return ffish::set_option<int>(name, value);
+  });
 }
 FSF_API bool fsf_try_set_option_bool(const char* name, bool value) {
-  return name && ffish::set_option<bool>(name, value);
+  return call_fsf<bool>([&]() -> bool {
+    if (!name)
+    {
+      last_error_code = FSF_ERROR_INVALID_ARGUMENT;
+      return false;
+    }
+    return ffish::set_option<bool>(name, value);
+  });
 }
 
-FSF_API void fsf_free(const char* p) { delete[] p; }
+FSF_API void fsf_free(const char* p) {
+  call_fsf_void([&]() { delete[] p;
+  });
+}
 
 }  // extern "C"

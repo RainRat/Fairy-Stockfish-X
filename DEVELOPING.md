@@ -277,6 +277,16 @@ draw claims. `variantInfo()` and DLL `fsf_variant_info()` expose the shared
 schema: Python raises `ValueError` for an unknown variant, while JS and DLL
 return an empty string.
 
+The Python extension never lets a C++ exception cross the CPython boundary:
+allocation failures raise `MemoryError` and unexpected engine exceptions raise
+`RuntimeError`. Python C-API allocation failures clean up partial return values
+before returning `NULL`. The module owns process-global engine state and
+supports one extension instance per process; it is not subinterpreter-safe or
+reloadable. Its module teardown drops the worker thread pool and releases the
+module error reference. A failed module import leaves engine initialization
+unspecified and requires a fresh process; do not continue using a partially
+initialized interpreter if import fails.
+
 `variantInfo()` returns resolved configuration JSON with `schemaVersion: 2`.
 This is a pre-release FSX format, not an upstream pyffish/ffish.js contract.
 Schema 2 removes the obsolete `promotion.pieceTypesByFile` and
