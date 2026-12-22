@@ -48,6 +48,10 @@ describe('ffish.variantInfo(uciVariant)', function () {
     chai.expect(info.board.startFen).to.equal('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
     chai.expect(info.pieces.map(piece => piece.fen.white)).to.deep.equal(['P', 'N', 'B', 'R', 'Q', 'K']);
     chai.expect(info.gameEnd.kingType).to.equal('king');
+    chai.expect(info.gameEnd.nFoldValueByColor).to.deep.equal({white: 'draw', black: 'draw'});
+    chai.expect(info.gameEnd.stalemateValueByColor).to.deep.equal({white: 'draw', black: 'draw'});
+    chai.expect(info.gameEnd.checkmateValueByColor).to.deep.equal({white: 'loss', black: 'loss'});
+    chai.expect(info.extinction.valueByColor).to.deep.equal({white: 'none', black: 'none'});
     chai.expect(info.royalPieceTypes).to.deep.equal(['king']);
     chai.expect(info.castling.wins.white.kingSide).to.equal(false);
     chai.expect(info.protocol.pieceToCharTable).to.be.a('string');
@@ -72,6 +76,22 @@ describe('ffish.variantInfo(uciVariant)', function () {
     const symbolRegion = JSON.parse(ffish.variantInfo('js-symbol-piece-region'));
     chai.expect(symbolRegion.promotion.regionsByPiece.white.byPiece.custom1)
       .to.deep.equal(['a7']);
+
+    ffish.loadVariantConfig(
+      '[js-result-colors:chess]\n' +
+      'extinctionValue = loss\n' +
+      'extinctionValueWhite = win\n' +
+      'extinctionPieceTypes = q\n' +
+      'nFoldValue = loss\n' +
+      'nFoldValueWhite = draw\n' +
+      'stalemateValueWhite = loss\n' +
+      'checkmateValueWhite = win\n'
+    );
+    const resultColors = JSON.parse(ffish.variantInfo('js-result-colors'));
+    chai.expect(resultColors.extinction.valueByColor).to.deep.equal({white: 'win', black: 'loss'});
+    chai.expect(resultColors.gameEnd.nFoldValueByColor).to.deep.equal({white: 'draw', black: 'loss'});
+    chai.expect(resultColors.gameEnd.stalemateValueByColor).to.deep.equal({white: 'loss', black: 'draw'});
+    chai.expect(resultColors.gameEnd.checkmateValueByColor).to.deep.equal({white: 'win', black: 'loss'});
 
     chai.expect(ffish.variantInfo('does-not-exist')).to.equal('');
   });

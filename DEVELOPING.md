@@ -283,7 +283,11 @@ Schema 2 removes the obsolete `promotion.pieceTypesByFile` and
 `promotion.pieceTypesByRank` fields after promotion regions were generalized;
 consumers must use the current `promotion.pieceTypes` and
 `promotion.regionsByPiece` fields instead. No compatibility alias for the
-removed fields is provided.
+removed fields is provided. Result values are symbolic strings matching their
+scalar fields: `extinction.valueByColor` uses `"win"`/`"loss"`/`"draw"`/`"none"`,
+and `gameEnd.nFoldValueByColor`, `gameEnd.stalemateValueByColor`, and
+`gameEnd.checkmateValueByColor` expose the effective per-color results
+including overrides. Scalar result fields retain the configured global value.
 
 ## C API
 

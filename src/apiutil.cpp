@@ -183,6 +183,10 @@ std::string color_bools(bool white, bool black) {
 std::string color_ints(int white, int black) {
     return std::string("{\"white\":") + std::to_string(white) + ",\"black\":" + std::to_string(black) + '}';
 }
+std::string color_values(Value white, Value black) {
+    return std::string("{\"white\":") + quote(value_name(white))
+         + ",\"black\":" + quote(value_name(black)) + '}';
+}
 
 std::string piece_type_group_json(const PieceTypeBitboardGroup& group, const Variant& v) {
     std::ostringstream out;
@@ -489,13 +493,16 @@ std::string variant_info_json(const std::string& name) {
     field(end, b, "bareKingExemptTypes", piece_set_json(v.bareKingExemptTypes));
     field(end, b, "bareKingDeadTypes", piece_set_json(v.bareKingDeadTypes));
     field(end, b, "nFoldValue", quote(value_name(v.nFoldValue.global_value())));
+    field(end, b, "nFoldValueByColor", color_values(v.nFoldValue.get(WHITE), v.nFoldValue.get(BLACK)));
     field(end, b, "nFoldValueAbsolute", boolean(v.nFoldValueAbsolute));
     field(end, b, "perpetualCheckIllegal", boolean(v.perpetualCheckIllegal));
     field(end, b, "moveRepetitionIllegal", boolean(v.moveRepetitionIllegal));
     field(end, b, "chasingRule", quote(chasing_name(v.chasingRule)));
     field(end, b, "stalemateValue", quote(value_name(v.stalemateValue.global_value())));
+    field(end, b, "stalemateValueByColor", color_values(v.stalemateValue.get(WHITE), v.stalemateValue.get(BLACK)));
     field(end, b, "stalematePieceCount", boolean(v.stalematePieceCount));
     field(end, b, "checkmateValue", quote(value_name(v.checkmateValue.global_value())));
+    field(end, b, "checkmateValueByColor", color_values(v.checkmateValue.get(WHITE), v.checkmateValue.get(BLACK)));
     field(end, b, "noCheckmateTypes", color_piece_sets(v.dropNoCheckmate[WHITE], v.dropNoCheckmate[BLACK]));
     field(end, b, "shatarMateRule", boolean(v.shatarMateRule));
     field(end, b, "bikjangRule", boolean(v.bikjangRule));
@@ -508,7 +515,7 @@ std::string variant_info_json(const std::string& name) {
 
     std::ostringstream extinction; extinction << '{'; b = true;
     field(extinction, b, "value", quote(value_name(v.extinctionValue.global_value())));
-    field(extinction, b, "valueByColor", color_ints(int(v.extinctionValue[WHITE]), int(v.extinctionValue[BLACK])));
+    field(extinction, b, "valueByColor", color_values(v.extinctionValue.get(WHITE), v.extinctionValue.get(BLACK)));
     field(extinction, b, "simulValue", quote(value_name(v.extinctionSimulValue)));
     field(extinction, b, "claim", boolean(v.extinctionClaim));
     field(extinction, b, "pseudoRoyal", boolean(v.extinctionPseudoRoyal));

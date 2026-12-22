@@ -136,8 +136,15 @@ int main() {
         check(fsf_new_board("chess", "bad-fen", false) == nullptr,
               "invalid FEN board creation did not return nullptr");
         check_null_board_api();
-        check(take_string(fsf_variant_info("chess")).find("\"name\":\"chess\"") != std::string::npos,
+        const std::string chessInfo = take_string(fsf_variant_info("chess"));
+        check(chessInfo.find("\"name\":\"chess\"") != std::string::npos,
               "DLL variant metadata did not match the shared schema");
+        check(chessInfo.find("\"schemaVersion\":2") != std::string::npos,
+              "DLL variant metadata did not expose schema version 2");
+        check(chessInfo.find("\"nFoldValueByColor\":{\"white\":\"draw\",\"black\":\"draw\"}") != std::string::npos,
+              "DLL variant metadata did not expose symbolic per-color result values");
+        check(chessInfo.find("\"valueByColor\":{\"white\":\"none\",\"black\":\"none\"}") != std::string::npos,
+              "DLL extinction metadata did not expose symbolic per-color values");
         fsf_init();
         check(fsf_try_load_variant_config(
                   "[dll-symbol-piece-region:chess]\n"

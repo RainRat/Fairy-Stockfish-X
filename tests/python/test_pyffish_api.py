@@ -707,6 +707,10 @@ class TestPublicAPI(unittest.TestCase):
         self.assertEqual([piece["fen"]["white"] for piece in info["pieces"]], ["P", "N", "B", "R", "Q", "K"])
         self.assertEqual(info["gameEnd"]["kingType"], "king")
         self.assertEqual(info["gameEnd"]["checking"], "true")
+        self.assertEqual(info["gameEnd"]["nFoldValueByColor"], {"white": "draw", "black": "draw"})
+        self.assertEqual(info["gameEnd"]["stalemateValueByColor"], {"white": "draw", "black": "draw"})
+        self.assertEqual(info["gameEnd"]["checkmateValueByColor"], {"white": "loss", "black": "loss"})
+        self.assertEqual(info["extinction"]["valueByColor"], {"white": "none", "black": "none"})
         self.assertEqual(info["royalPieceTypes"], ["king"])
         self.assertFalse(info["castling"]["wins"]["white"]["kingSide"])
         self.assertIsInstance(info["protocol"]["pieceToCharTable"], str)
@@ -739,6 +743,26 @@ class TestPublicAPI(unittest.TestCase):
         custom_royal = json.loads(sf.variant_info("variantinfocustomroyal"))
         king = next(piece for piece in custom_royal["pieces"] if piece["type"] == "king")
         self.assertEqual(king["customBetza"], "KN")
+
+        sf.load_variant_config(
+            "[variantinforesultcolors:chess]\n"
+            "extinctionValue = loss\n"
+            "extinctionValueWhite = win\n"
+            "extinctionPieceTypes = q\n"
+            "nFoldValue = loss\n"
+            "nFoldValueWhite = draw\n"
+            "stalemateValueWhite = loss\n"
+            "checkmateValueWhite = win\n"
+        )
+        result_colors = json.loads(sf.variant_info("variantinforesultcolors"))
+        self.assertEqual(result_colors["extinction"]["value"], "loss")
+        self.assertEqual(result_colors["extinction"]["valueByColor"], {"white": "win", "black": "loss"})
+        self.assertEqual(result_colors["gameEnd"]["nFoldValue"], "loss")
+        self.assertEqual(result_colors["gameEnd"]["nFoldValueByColor"], {"white": "draw", "black": "loss"})
+        self.assertEqual(result_colors["gameEnd"]["stalemateValue"], "draw")
+        self.assertEqual(result_colors["gameEnd"]["stalemateValueByColor"], {"white": "loss", "black": "draw"})
+        self.assertEqual(result_colors["gameEnd"]["checkmateValue"], "loss")
+        self.assertEqual(result_colors["gameEnd"]["checkmateValueByColor"], {"white": "win", "black": "loss"})
 
         sf.load_variant_config(
             "[variantinfocomposable:chess]\n"
