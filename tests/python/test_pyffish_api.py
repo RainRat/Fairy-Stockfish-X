@@ -852,6 +852,38 @@ class TestPublicAPI(unittest.TestCase):
         self.assertEqual(sf.has_insufficient_material("chess", bare_kings, []),
                          (True, True))
 
+    def test_draw_odds_insufficient_material(self):
+        # Black has draw odds in armageddon: Black is never materially
+        # insufficient, while White still reports insufficient mating
+        # material even though material counting makes stalemate decisive.
+        for fen in (
+            "k7/8/8/8/8/8/8/K7 w - - 0 1",
+            "k7/8/8/8/8/8/8/K7 b - - 0 1",
+            "k7/8/8/8/8/8/8/KN6 w - - 0 1",
+            "k7/8/8/8/8/8/8/KB6 b - - 0 1",
+            "kn6/8/8/8/8/8/8/K7 w - - 0 1",
+        ):
+            with self.subTest(fen=fen):
+                self.assertEqual(sf.has_insufficient_material("armageddon", fen, []),
+                                 (True, False))
+        self.assertEqual(sf.has_insufficient_material(
+            "armageddon", "k7/8/8/8/8/8/8/KR6 w - - 0 1", []), (False, False))
+        self.assertEqual(sf.game_result(
+            "armageddon", "k7/8/8/8/8/8/8/K7 w - - 0 1", []), sf.VALUE_NONE)
+
+        sf.load_variant_config("[api-whitedrawodds:chess]\n"
+                               "materialCounting = whitedrawodds\n")
+        self.assertEqual(sf.has_insufficient_material(
+            "api-whitedrawodds", "k7/8/8/8/8/8/8/K7 w - - 0 1", []), (False, True))
+        self.assertEqual(sf.has_insufficient_material(
+            "api-whitedrawodds", "kn6/8/8/8/8/8/8/K7 b - - 0 1", []), (False, True))
+
+        # Non-draw-odds material counting keeps the conservative guard.
+        sf.load_variant_config("[api-unweighted-count:chess]\n"
+                               "materialCounting = unweighted\n")
+        self.assertEqual(sf.has_insufficient_material(
+            "api-unweighted-count", "k7/8/8/8/8/8/8/K7 w - - 0 1", []), (False, False))
+
     def test_two_leg_pieces_disable_insufficient_material_shortcut(self):
         sf.load_variant_config(
             "[lion-api-adjudication:chess]\n"

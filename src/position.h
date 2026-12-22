@@ -933,6 +933,7 @@ public:
   int n_fold_rule() const;
   int n_fold_rule_immediate() const;
   Value stalemate_value(int ply = 0) const;
+  Value stalemate_value_without_material_counting(int ply = 0) const;
   Value checkmate_value(int ply = 0) const;
   Value extinction_value(int ply = 0) const;
   Value extinction_value(Color c, int ply = 0) const;
@@ -1299,6 +1300,7 @@ private:
   const Variant& var_ref() const;
 
   bool n_fold_game_end(Value& result, int ply, int target) const;
+  Value stalemate_value_impl(int ply, bool apply_material_counting) const;
 
   // Other helpers
   void move_piece(Square from, Square to);
@@ -3339,6 +3341,14 @@ inline EnclosingRule Position::flip_enclosed_pieces() const {
 }
 
 inline Value Position::stalemate_value(int ply) const {
+  return stalemate_value_impl(ply, true);
+}
+
+inline Value Position::stalemate_value_without_material_counting(int ply) const {
+  return stalemate_value_impl(ply, false);
+}
+
+inline Value Position::stalemate_value_impl(int ply, bool apply_material_counting) const {
   assert(var != nullptr);
   // No-check royal games (Chu/Dai Shogi) have no stalemate draws: a mated
   // sole royal ends the game via is_immediate_game_end(), and any other
@@ -3388,7 +3398,7 @@ inline Value Position::stalemate_value(int ply) const {
       result = c == 0 ? VALUE_DRAW : c < 0 ? var->stalemateValue.get(sideToMove) : -var->stalemateValue.get(~sideToMove);
   }
   // Apply material counting
-  if (result == VALUE_DRAW && var->materialCounting)
+  if (result == VALUE_DRAW && apply_material_counting && var->materialCounting)
       result = material_counting_result();
   return convert_mate_value(result, ply);
 }

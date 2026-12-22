@@ -176,6 +176,22 @@ int main() {
               "DLL inferred a result for a playable no-royal position");
         fsf_free_board(board);
 
+        board = fsf_new_board("armageddon", "k7/8/8/8/8/8/8/K7 w - - 0 1", false);
+        check(board != nullptr, "DLL failed to create armageddon board");
+        check(fsf_has_insufficient_material(board, true)
+                  && !fsf_has_insufficient_material(board, false),
+              "DLL did not apply per-side draw odds to insufficient material");
+        check(!fsf_is_insufficient_material(board)
+                  && !fsf_is_game_over(board, false)
+                  && take_string(fsf_result(board, false)) == "*",
+              "DLL turned armageddon draw odds into an insufficient-material draw");
+        check(fsf_set_fen(board, "k7/8/8/8/8/8/8/KN6 w - - 0 1"),
+              "DLL rejected armageddon knight position");
+        check(fsf_has_insufficient_material(board, true)
+                  && !fsf_has_insufficient_material(board, false),
+              "DLL misclassified armageddon KN vs K draw odds");
+        fsf_free_board(board);
+
         board = fsf_new_board("chess", chessFen.c_str(), false);
         check(board != nullptr, "DLL failed to create chess board for API contract checks");
         bool capture = true;

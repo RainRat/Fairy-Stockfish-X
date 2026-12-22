@@ -441,6 +441,14 @@ inline bool has_insufficient_material(Color c, const Position& pos) {
         return false;
     };
 
+    // Material counting can decide games without checkmate. Draw-odds
+    // variants still report the non-odds side as materially insufficient
+    // (upstream #1102); all other counting modes keep the conservative guard.
+    MaterialCounting materialCounting = pos.material_counting();
+    bool drawOddsMode = materialCounting == WHITE_DRAW_ODDS || materialCounting == BLACK_DRAW_ODDS;
+    bool drawOddsSide = (materialCounting == WHITE_DRAW_ODDS && c == WHITE)
+                     || (materialCounting == BLACK_DRAW_ODDS && c == BLACK);
+
     // Other win rules
     if (   pos.captures_to_hand()
         || pos.free_drops()
@@ -453,7 +461,7 @@ inline bool has_insufficient_material(Color c, const Position& pos) {
         || (pos.flag_region(c) && pos.pieces(c, pos.flag_piece_types(c)))
         || pos.points_goal() > 0
         || pos.check_counting()
-        || pos.material_counting() != NO_MATERIAL_COUNTING
+        || (materialCounting != NO_MATERIAL_COUNTING && (!drawOddsMode || drawOddsSide))
         || pos.variant()->extinctionPseudoRoyal
         || pos.connect_n() != 0
         || pos.connect_nxn() != 0
@@ -560,15 +568,15 @@ inline bool has_insufficient_material(Color c, const Position& pos) {
     Bitboard unbound = pos.pieces() ^ restricted ^ colorbound;
 
     // Color-bound pieces
-    if ((colorbound & pos.pieces(c)) && (has_both_square_colors(colorbound) || unbound || pos.stalemate_value() != VALUE_DRAW || pos.check_counting() || pos.makpong()))
+    if ((colorbound & pos.pieces(c)) && (has_both_square_colors(colorbound) || unbound || pos.stalemate_value_without_material_counting() != VALUE_DRAW || pos.check_counting() || pos.makpong()))
         return false;
 
     // Unbound pieces require one helper piece of either color
-    if ((pos.pieces(c) & unbound) && (popcount(pos.pieces() ^ restricted) >= 2 || pos.stalemate_value() != VALUE_DRAW || pos.check_counting() || pos.makpong()))
+    if ((pos.pieces(c) & unbound) && (popcount(pos.pieces() ^ restricted) >= 2 || pos.stalemate_value_without_material_counting() != VALUE_DRAW || pos.check_counting() || pos.makpong()))
         return false;
 
     // Non-draw stalemate with lone custom king
-    if (   pos.stalemate_value() != VALUE_DRAW && pos.king_type() != KING
+    if (   pos.stalemate_value_without_material_counting() != VALUE_DRAW && pos.king_type() != KING
         && pos.pieces(c, KING) && (pos.board_bb(c, KING) & pos.board_bb(~c, KING)))
         return false;
 

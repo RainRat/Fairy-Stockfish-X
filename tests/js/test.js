@@ -519,6 +519,18 @@ describe('board.hasInsufficientMaterial(side)', function () {
     chai.expect(board.hasInsufficientMaterial(false)).to.equal(true);
     board.delete();
   });
+
+  it("it considers draw odds in material counting", () => {
+    let board = new ffish.Board("armageddon", "k7/8/8/8/8/8/8/K7 w - - 0 1");
+    chai.expect(board.hasInsufficientMaterial(true)).to.equal(true);
+    chai.expect(board.hasInsufficientMaterial(false)).to.equal(false);
+    chai.expect(board.isInsufficientMaterial()).to.equal(false);
+    chai.expect(board.result()).to.equal("*");
+    board.setFen("k7/8/8/8/8/8/8/KN6 w - - 0 1");
+    chai.expect(board.hasInsufficientMaterial(true)).to.equal(true);
+    chai.expect(board.hasInsufficientMaterial(false)).to.equal(false);
+    board.delete();
+  });
 });
 
 describe('board.isInsufficientMaterial()', function () {
