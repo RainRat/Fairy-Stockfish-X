@@ -2693,6 +2693,7 @@ bool VariantParser<DoCheck>::check_consistency(Variant* v) {
 
     const bool wrapsTopology = v->cylindrical || v->toroidal;
     v->rebuild_piece_symbol_maps();
+    // checking only restricts giving check; it does not remove royal pieces.
     const bool hasRoyalKing = royal_piece_slot(v) != NO_PIECE_TYPE;
 
     // pieces
